@@ -1,4 +1,4 @@
-const CACHE = 'jar-v38';
+const CACHE = 'jar-v39';
 const CORE = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'sync.js', 'manifest.webmanifest', 'icon.svg', 'admin.html', 'selftest.html'];
 
 self.addEventListener('install', e => {

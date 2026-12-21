@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v38';
+const BUILD = 'v39';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -149,7 +149,7 @@ function rateRowsHtml(rates, spendCur) {
   return Object.keys(CURS).filter(k => k !== spendCur).map(k => {
     const v = round4((rates[k] || 1) / (rates[spendCur] || 1));
     return `<div class="row"><label>1 ${CURS[k].name} =</label>
-      <span class="pair"><input data-rate="${k}" type="number" inputmode="decimal" step="0.0001" value="${v}"><em>${CURS[spendCur].name}</em></span>
+      <span class="pair"><input data-rate="${k}" type="number" inputmode="decimal" step="0.0001" value="${v}" aria-label="汇率"><em>${CURS[spendCur].name}</em></span>
     </div>`;
   }).join('');
 }
@@ -451,7 +451,9 @@ function showTabbar(v) {
 }
 function setTab(t) {
   document.querySelectorAll('#tabbar button').forEach(b => {
-    b.classList.toggle('active', b.dataset.tab === t);
+    const on = b.dataset.tab === t;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 }
 
@@ -742,6 +744,7 @@ function closeSheet() {
   if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+document.getElementById('sheet-cancel').onclick = closeSheet;
 
 /* iOS 手感：下拉关闭 */
 const sheetPanel = sheet.querySelector('.sheet-panel');
@@ -779,8 +782,8 @@ function openRateSheet() {
     <div class="grabber"></div>
     <h3 style="margin:0 0 4px;font-size:18px">核对汇率</h3>
     <p class="hint" style="text-align:left;margin:0 0 16px">我连不了外网查实时汇率。手机上看一眼，改这两个数就行；没变就点下面。</p>
-    <div class="row"><label>1 人民币 =</label><span class="pair"><input id="rs-cny" data-rate="CNY" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.CNY / S.settings.rates[SP()])}"><em>${CURS[SP()].name}</em></span></div>
-    <div class="row"><label>1 美元 =</label><span class="pair"><input id="rs-usd" data-rate="USD" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.USD / S.settings.rates[SP()])}"><em>${CURS[SP()].name}</em></span></div>
+    <div class="row"><label>1 人民币 =</label><span class="pair"><input id="rs-cny" data-rate="CNY" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.CNY / S.settings.rates[SP()])}" aria-label="汇率"><em>${CURS[SP()].name}</em></span></div>
+    <div class="row"><label>1 美元 =</label><span class="pair"><input id="rs-usd" data-rate="USD" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.USD / S.settings.rates[SP()])}" aria-label="汇率"><em>${CURS[SP()].name}</em></span></div>
     <button class="primary" id="rs-save" style="margin-top:16px">保存并标记已核对</button>
     <button class="ghost" id="rs-auto" style="margin-top:8px">自动获取最新汇率</button>
     <button class="ghost" id="rs-same" style="margin-top:8px">没变，只标记已核对</button>
@@ -998,19 +1001,19 @@ function renderSetup() {
         </div>
 
         <div class="card">
-          <div class="row"><label>你的名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(tmp.userId)}" placeholder="怎么称呼你"></div>
+          <div class="row"><label>你的名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(tmp.userId)}" placeholder="怎么称呼你" aria-label="你的名字 / ID"></div>
         </div>
 
         <div class="card">
           <div class="row"><label>到账方式</label>
-            <select id="cycle-mode">
+            <select id="cycle-mode" aria-label="到账方式">
               <option value="monthly">每月固定日</option>
               <option value="interval">每隔 N 天</option>
             </select>
           </div>
-          <div class="row" id="row-startday"><label>每月到账日</label><input id="sd" type="number" inputmode="numeric" min="1" max="31" value="5"></div>
-          <div class="row" id="row-interval" style="display:none"><label>间隔天数</label><input id="iv" type="number" inputmode="numeric" min="1" max="60" value="7"></div>
-          <div class="row"><label>生活费</label><input id="inc" type="number" inputmode="decimal" min="0" step="100" value="8000"></div>
+          <div class="row" id="row-startday"><label>每月到账日</label><input id="sd" type="number" inputmode="numeric" min="1" max="31" value="5" aria-label="每月到账日"></div>
+          <div class="row" id="row-interval" style="display:none"><label>间隔天数</label><input id="iv" type="number" inputmode="numeric" min="1" max="60" value="7" aria-label="间隔天数"></div>
+          <div class="row"><label>生活费</label><input id="inc" type="number" inputmode="decimal" min="0" step="100" value="8000" aria-label="生活费"></div>
           <div class="row" style="border-bottom:0;padding-bottom:0"><label>生活费货币</label></div>
           <div class="seg" id="s-inc-seg">
             ${Object.keys(CURS).map(k => `<button data-c="${k}" class="${k === tmp.incomeCurrency ? 'on' : ''}">${CURS[k].name}</button>`).join('')}
@@ -1034,8 +1037,8 @@ function renderSetup() {
           ${tmp.envs.map(e => `
             <div class="env-row">
               <span class="dot" style="background:${e.color}"></span>
-              <input class="en" data-name="${e.id}" value="${escapeHtml(e.name)}" maxlength="8">
-              <input class="ea" data-alloc="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${allocDefault[e.id] || 0}" ${tmp.mode === 'track' ? 'style="display:none"' : ''}>
+              <input class="en" data-name="${e.id}" value="${escapeHtml(e.name)}" maxlength="8" aria-label="信封名称">
+              <input class="ea" data-alloc="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${allocDefault[e.id] || 0}" aria-label="信封分配额度" ${tmp.mode === 'track' ? 'style="display:none"' : ''}>
               ${tmp.mode === 'track' ? '' : `<button class="chip" data-fill="${e.id}" aria-label="补足剩余">补</button>`}
             </div>`).join('')}
           ${tmp.mode === 'track' ? '' : `<div class="sum"><span>已分配</span><b id="sum-alloc">0</b></div>`}
@@ -1221,7 +1224,7 @@ function renderTxs() {
 
   app.innerHTML = `${head}
     <div class="tx-tools">
-      <input id="tx-q" class="tx-search" type="search" placeholder="搜索备注或金额" autocomplete="off" />
+      <input id="tx-q" class="tx-search" type="search" placeholder="搜索备注或金额" autocomplete="off" aria-label="搜索备注或金额" />
       <div class="chips" id="tx-chips">${chipHtml}</div>
     </div>
     ${blocks}
@@ -1537,14 +1540,14 @@ function openRecEditor(rec) {
   box.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="固定支出">
     <div class="grabber"></div>
     <h3 style="margin:0 0 12px;font-size:18px">${isNew ? '添加固定支出' : '编辑固定支出'}</h3>
-    <div class="row"><label>名称</label><input id="rc-name" type="text" maxlength="12" value="${escapeHtml(r.name)}" placeholder="AI 订阅"></div>
-    <div class="row"><label>金额</label><input id="rc-amount" type="number" inputmode="decimal" min="0" step="1" value="${r.amount || ''}"></div>
+    <div class="row"><label>名称</label><input id="rc-name" type="text" maxlength="12" value="${escapeHtml(r.name)}" placeholder="AI 订阅" aria-label="名称"></div>
+    <div class="row"><label>金额</label><input id="rc-amount" type="number" inputmode="decimal" min="0" step="1" value="${r.amount || ''}" aria-label="金额"></div>
     <div class="row"><label>信封</label>
-      <select id="rc-env">${spends().map(e => `<option value="${e.id}" ${e.id === r.env ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}</select>
+      <select id="rc-env" aria-label="信封">${spends().map(e => `<option value="${e.id}" ${e.id === r.env ? 'selected' : ''}>${escapeHtml(e.name)}</option>`).join('')}</select>
     </div>
-    <div class="row"><label>每月几号</label><input id="rc-day" type="number" inputmode="numeric" min="1" max="28" value="${r.day || 1}"></div>
+    <div class="row"><label>每月几号</label><input id="rc-day" type="number" inputmode="numeric" min="1" max="28" value="${r.day || 1}" aria-label="每月几号"></div>
     <div class="row"><label>币种</label>
-      <select id="rc-cur">${Object.keys(CURS).map(k => `<option value="${k}" ${k === (r.currency || SP()) ? 'selected' : ''}>${CURS[k].sym}</option>`).join('')}</select>
+      <select id="rc-cur" aria-label="币种">${Object.keys(CURS).map(k => `<option value="${k}" ${k === (r.currency || SP()) ? 'selected' : ''}>${CURS[k].sym}</option>`).join('')}</select>
     </div>
     <button class="primary" id="rc-save" style="margin-top:14px">保存</button>
     ${isNew ? '' : '<button class="ghost danger" id="rc-del">删除这条固定支出</button>'}
@@ -1657,14 +1660,14 @@ function syncCardHtml() {
       <button class="ghost" id="sync-out">退出登录</button>
       <p class="footnote">账目会同步到云端；换设备登录同一个邮箱即可取回。</p>` + probe;
   }
-  return `<div class="row"><label>邮箱</label><input id="sync-email" type="email" placeholder="you@example.com" autocomplete="username"></div>
-    <div class="row"><label>密码</label><input id="sync-pass" type="password" placeholder="至少 6 位" autocomplete="current-password"></div>
+  return `<div class="row"><label>邮箱</label><input id="sync-email" type="email" placeholder="you@example.com" autocomplete="username" aria-label="邮箱"></div>
+    <div class="row"><label>密码</label><input id="sync-pass" type="password" placeholder="至少 6 位" autocomplete="current-password" aria-label="密码"></div>
     <button class="ghost" id="sync-pass-in">登录</button>
     <button class="ghost" id="sync-pass-up">注册新账号</button>
     <p class="footnote">不用收邮件，直接进。忘了密码就在 Supabase 后台重置。</p>
     <p class="footnote" style="opacity:.7">或者用邮件链接（免费版每小时限几封）：</p>
     <button class="ghost" id="sync-in">发送登录链接</button>
-    <div class="row" style="margin-top:10px"><label>登录链接</label><input id="sync-link" type="url" placeholder="邮件里的链接"></div>
+    <div class="row" style="margin-top:10px"><label>登录链接</label><input id="sync-link" type="url" placeholder="邮件里的链接" aria-label="登录链接"></div>
     <button class="ghost" id="sync-link-in">用链接登录</button>` + probe;
 }
 
@@ -1679,8 +1682,8 @@ function renderSettings() {
 
     <div class="section-title">你</div>
     <div class="card">
-      <div class="row"><label>名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(st.userId)}"></div>
-      <div class="row"><label>应用名</label><input id="appname" type="text" maxlength="12" value="${escapeHtml(st.appName)}"></div>
+      <div class="row"><label>名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(st.userId)}" aria-label="名字 / ID"></div>
+      <div class="row"><label>应用名</label><input id="appname" type="text" maxlength="12" value="${escapeHtml(st.appName)}" aria-label="应用名"></div>
     </div>
 
     <div class="section-title">模式</div>
@@ -1702,7 +1705,7 @@ function renderSettings() {
     <div class="section-title">庆祝</div>
     <div class="card">
       <div class="row"><label>彩带与音效</label>
-        <select id="celebrate">
+        <select id="celebrate" aria-label="彩带与音效">
           <option value="1" ${st.celebrate !== false ? 'selected' : ''}>开</option>
           <option value="0" ${st.celebrate === false ? 'selected' : ''}>关</option>
         </select>
@@ -1711,7 +1714,7 @@ function renderSettings() {
 
     <div class="section-title">提醒</div>
     <div class="card">
-      <div class="row"><label>每天提醒时间</label><input id="rem-time" type="time" value="${st.reminderTime}"></div>
+      <div class="row"><label>每天提醒时间</label><input id="rem-time" type="time" value="${st.reminderTime}" aria-label="每天提醒时间"></div>
       <button class="ghost" id="ics">导出日历提醒（.ics）</button>
       <p class="footnote">网页不能在后台推送。导出后导入手机日历，每天到点提醒你记一笔。</p>
     </div>
@@ -1720,9 +1723,9 @@ function renderSettings() {
     <div class="card">
       ${envs().map(e => `
         <div class="env-row">
-          <button class="swatch" data-color="${e.id}" style="background:${e.color}" aria-label="换颜色"></button>
-          <input class="en" data-rename="${e.id}" value="${escapeHtml(e.name)}" maxlength="8" ${e.kind === 'saving' ? 'disabled' : ''}>
-          ${isTrack() ? '' : `<input class="ea" data-budget="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${round2(fromBase(cy.alloc[e.id] || 0, SP()))}">
+          <button class="swatch" data-color="${e.id}" aria-label="换颜色"><span style="background:${e.color}"></span></button>
+          <input class="en" data-rename="${e.id}" value="${escapeHtml(e.name)}" maxlength="8" aria-label="信封名称" ${e.kind === 'saving' ? 'disabled' : ''}>
+          ${isTrack() ? '' : `<input class="ea" data-budget="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${round2(fromBase(cy.alloc[e.id] || 0, SP()))}" aria-label="本期信封预算">
           <button class="chip" data-fillbudget="${e.id}" aria-label="补足剩余">补</button>`}
           ${e.kind === 'saving' ? '<span class="lock">固定</span>' : `<button class="del" data-del="${e.id}" aria-label="删除">✕</button>`}
         </div>`).join('')}
@@ -1750,13 +1753,13 @@ function renderSettings() {
     <div class="section-title">周期</div>
     <div class="card">
       <div class="row"><label>到账方式</label>
-        <select id="cycle-mode">
+        <select id="cycle-mode" aria-label="到账方式">
           <option value="monthly" ${st.cycleMode !== 'interval' ? 'selected' : ''}>每月固定日</option>
           <option value="interval" ${st.cycleMode === 'interval' ? 'selected' : ''}>每隔 N 天</option>
         </select>
       </div>
-      <div class="row" id="row-startday" style="${st.cycleMode === 'interval' ? 'display:none' : ''}"><label>每月到账日</label><input id="set-day" type="number" min="1" max="31" value="${st.startDay}"></div>
-      <div class="row" id="row-interval" style="${st.cycleMode === 'interval' ? '' : 'display:none'}"><label>间隔天数</label><input id="set-interval" type="number" min="1" max="60" value="${st.intervalDays}"></div>
+      <div class="row" id="row-startday" style="${st.cycleMode === 'interval' ? 'display:none' : ''}"><label>每月到账日</label><input id="set-day" type="number" min="1" max="31" value="${st.startDay}" aria-label="每月到账日"></div>
+      <div class="row" id="row-interval" style="${st.cycleMode === 'interval' ? '' : 'display:none'}"><label>间隔天数</label><input id="set-interval" type="number" min="1" max="60" value="${st.intervalDays}" aria-label="间隔天数"></div>
     </div>
       <div class="card-foot"><span>当前一期</span><b>${cy.start} → ${cy.end}</b></div>
       <button class="ghost" id="new-cycle">现在开始新一期</button>
@@ -1785,7 +1788,7 @@ function renderSettings() {
     <div class="section-title">自动汇率</div>
     <div class="card">
       <div class="row"><label>自动获取</label>
-        <select id="auto-rate">
+        <select id="auto-rate" aria-label="自动获取最新汇率">
           <option value="1" ${st.autoRate ? 'selected' : ''}>开 · 每 12 小时</option>
           <option value="0" ${!st.autoRate ? 'selected' : ''}>关 · 只手动</option>
         </select>
@@ -1797,7 +1800,7 @@ function renderSettings() {
     <button class="ghost" id="fetch-rate">立即获取最新汇率</button>
 
     <div class="card">
-      <div class="row"><label>本期生活费（${CURS[cy.incomeCurrency].sym}）</label><input id="set-income" type="number" min="0" step="100" value="${cy.income}"></div>
+      <div class="row"><label>本期生活费（${CURS[cy.incomeCurrency].sym}）</label><input id="set-income" type="number" min="0" step="100" value="${cy.income}" aria-label="本期生活费"></div>
       <div class="sum"><span>折合</span><b>${M(cy.incomeBase)}</b></div>
     </div>
 
@@ -1876,7 +1879,9 @@ function renderSettings() {
       if (!e) return;
       const i = PALETTE.indexOf(e.color);
       e.color = PALETTE[(i + 1) % PALETTE.length];
-      save(); b.style.background = e.color;
+      save();
+      const sw = b.querySelector('span');
+      if (sw) sw.style.background = e.color;
     };
   });
   document.querySelectorAll('[data-del]').forEach(b => {
