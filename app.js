@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v40';
+const BUILD = 'v41';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -46,8 +46,10 @@ function load() {
   return null;
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('保存失败：存储空间不足'); }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { toast('保存失败：存储空间不足'); return false; }
   scheduleSync();
+  return true;
 }
 /* 只落盘、不触发同步：把 pull 拉回来的内容（以及已清掉的墓碑）写回 localStorage */
 function persistLocal() {
@@ -417,6 +419,9 @@ function localizeEnvNames(lang) {
 }
 
 function render(animate) {
+  const previous = document.activeElement;
+  const returnKey = route === currentView && previous && typeof app.contains === 'function' && app.contains(previous)
+    ? focusKey(previous) : '';
   applyTextScale();
   if (!S) return renderSetup();
   if (typeof I18n !== 'undefined') {
@@ -444,6 +449,12 @@ function render(animate) {
   currentView = route;
   if (typeof I18n !== 'undefined') I18n.apply(document.documentElement);
   enhanceSelects();
+  if (returnKey) {
+    let target = null;
+    try { target = document.querySelector(returnKey); } catch (e) {}
+    if (!target && returnKey[0] === '#') target = document.getElementById(returnKey.slice(1));
+    if (target && target.focus) target.focus({ preventScroll: true });
+  }
 }
 
 /* 让整行都能打开原生下拉（箭头去掉后只有文字可点，容易误以为不可选） */
@@ -725,6 +736,7 @@ function bindHome(cy) {
 /* ---------------- 记一笔 ---------------- */
 let draft = { id: null, env: null, raw: '0', cur: 'HKD' };
 let lastFocus = null;
+let lastFocusKey = '';
 
 const sheet = document.getElementById('sheet');
 const sheetAmount = document.getElementById('sheet-amount');
@@ -745,6 +757,37 @@ function activeSheetBox() {
 function modalFocusables(box) {
   return Array.from(box.querySelectorAll(FOCUSABLE)).filter(el => el.getClientRects().length > 0);
 }
+function cssEsc(v) {
+  return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+function focusKey(el) {
+  if (!el || el === document.body) return '';
+  if (el.id) return '#' + el.id;
+  const d = el.dataset || {};
+  if (d.rec) return `[data-rec="${cssEsc(d.rec)}"]`;
+  if (d.recent) return `[data-recent="${cssEsc(d.recent)}"]`;
+  if (d.tx) return `[data-tx="${cssEsc(d.tx)}"]`;
+  if (d.mode) return `[data-mode="${cssEsc(d.mode)}"]`;
+  if (d.lang) return `[data-lang="${cssEsc(d.lang)}"]`;
+  if (d.textScale) return `[data-text-scale="${cssEsc(d.textScale)}"]`;
+  if (d.c) {
+    const seg = el.closest && el.closest('.seg');
+    if (seg && seg.id) return `#${cssEsc(seg.id)} [data-c="${cssEsc(d.c)}"]`;
+  }
+  if (d.settingsPane) return `[data-settings-pane="${cssEsc(d.settingsPane)}"]`;
+  return '';
+}
+function focusAfterViewChange(key) {
+  let target = null;
+  if (key) { try { target = document.querySelector(key); } catch (e) {} }
+  if (!target && key && key[0] === '#') target = document.getElementById(key.slice(1));
+  if (!target) target = document.getElementById(route === 'settings' ? 'settings-back' : 'open-sheet');
+  if (!target) target = document.querySelector(`#tabbar button[data-tab="${route}"]`);
+  if (target && target.focus) target.focus({ preventScroll: true });
+}
+function localizeSubtree(root) {
+  if (typeof I18n !== 'undefined' && S) { I18n.set(S.settings.lang); I18n.apply(root); }
+}
 function syncModalBackground() {
   const open = !!activeSheetBox();
   [app, document.getElementById('tabbar')].forEach(el => {
@@ -756,10 +799,11 @@ function syncModalBackground() {
   });
 }
 function showDynamicSheet(box, initialSelector) {
-  modalOpeners.set(box, document.activeElement);
+  modalOpeners.set(box, { el: document.activeElement, key: focusKey(document.activeElement) });
   box.setAttribute('aria-hidden', 'false');
   box.classList.add('open');
   syncModalBackground();
+  localizeSubtree(box);
   const target = (initialSelector && box.querySelector(initialSelector)) || modalFocusables(box)[0];
   if (target) target.focus({ preventScroll: true });
   else {
@@ -773,9 +817,16 @@ function closeDynamicSheet(box) {
   box.setAttribute('aria-hidden', 'true');
   syncModalBackground();
   const opener = modalOpeners.get(box);
+  modalOpeners.delete(box);
   setTimeout(() => {
     if (box.parentNode) box.remove();
-    if (!activeSheetBox() && opener && opener.isConnected && opener.focus) opener.focus({ preventScroll: true });
+    if (activeSheetBox()) return;
+    const active = document.activeElement;
+    const movedElsewhere = active && active !== document.body && active !== document.documentElement
+      && !box.contains(active) && (!opener || active !== opener.el);
+    if (movedElsewhere) return;
+    if (opener && opener.el && opener.el.isConnected && opener.el.focus) opener.el.focus({ preventScroll: true });
+    else focusAfterViewChange(opener && opener.key);
   }, 160);
 }
 function trapSheetFocus(e, box) {
@@ -806,8 +857,9 @@ function openSheet(tx) {
     noteInput.value = '';
   }
   lastFocus = document.activeElement;
+  lastFocusKey = focusKey(lastFocus);
   paintSheet();
-  if (typeof I18n !== 'undefined' && S) { I18n.set(S.settings.lang); I18n.apply(document.body); }
+  localizeSubtree(document.body);
   sheet.classList.add('open');
   sheet.setAttribute('aria-hidden', 'false');
   syncModalBackground();
@@ -897,6 +949,7 @@ function openRateSheet() {
   showDynamicSheet(box, '#rs-cny');
 }
 window.addEventListener('keydown', e => {
+  if (e.isComposing || e.keyCode === 229) return;
   const box = activeSheetBox();
   if (!box) return;
   if (e.key === 'Escape') {
@@ -956,7 +1009,7 @@ function paintSheet() {
 
   const cy = currentCycle(), sum = summary(cy);
   const env = sum.envs.find(e => e.id === draft.env);
-  if (!env) { sheetHint.textContent = '先在设置里加一个信封'; return; }
+  if (!env) { sheetHint.textContent = '先在设置里加一个信封'; localizeSubtree(sheet); return; }
   let leftBase = env.remaining - base;
   if (draft.id) {
     const orig = S.txs.find(x => x.id === draft.id);
@@ -965,6 +1018,7 @@ function paintSheet() {
   leftBase = Math.max(0, leftBase);
   const conv = draft.cur !== SP() ? `（≈ ${M(base)}）· ` : '';
   sheetHint.textContent = `${conv}${draft.id ? '改完之后' : '这笔之后'}，${env.name}剩 ${M(leftBase)}`;
+  localizeSubtree(sheet);
 }
 
 const keypad = document.getElementById('keypad');
@@ -992,10 +1046,12 @@ function commitTx(keepOpen) {
   const v = round2(parseFloat(draft.raw) || 0);
   if (!(v > 0) || !draft.env) return;
   const note = noteInput.value.trim();
+  let before = null, newId = null;
 
   if (draft.id) {
     const t = S.txs.find(x => x.id === draft.id);
     if (t) {
+      before = { ...t };
       t.env = draft.env;
       t.amount = v;
       t.currency = draft.cur;
@@ -1007,8 +1063,9 @@ function commitTx(keepOpen) {
   } else {
     const at = new Date().toISOString();
     const cy = cycleOf(at);
+    newId = uid();
     S.txs.push({
-      id: uid(), cycle: cy.id, env: draft.env, type: 'exp',
+      id: newId, cycle: cy.id, env: draft.env, type: 'exp',
       amount: v, currency: draft.cur, rate: rateOf(draft.cur), base: toBase(v, draft.cur),
       note, at,
     });
@@ -1016,7 +1073,16 @@ function commitTx(keepOpen) {
     track(isFirst ? 'first-tx' : 'tx-saved');
   }
 
-  save();
+  if (!save()) {
+    if (before) {
+      const t = S.txs.find(x => x.id === draft.id);
+      if (t) Object.assign(t, before);
+    } else if (newId) {
+      const i = S.txs.findIndex(x => x.id === newId);
+      if (i !== -1) S.txs.splice(i, 1);
+    }
+    return;
+  }
   haptic();
   const msg = `✓ ${draft.id ? '已保存' : '记好了'} · ${fmt(v, draft.cur)}`;
   if (keepOpen) {
@@ -1030,6 +1096,7 @@ function commitTx(keepOpen) {
     closeSheet();
     toast(msg);
     render(false);
+    focusAfterViewChange(lastFocusKey);
   }
 }
 
@@ -1040,6 +1107,7 @@ document.getElementById('del-tx').onclick = () => {
   const id = draft.id;
   closeSheet();
   deleteTx(id);
+  focusAfterViewChange(lastFocusKey);
 };
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -1617,6 +1685,7 @@ function openRecConfirm() {
     const ok = document.getElementById('rec-ok');
     ok.disabled = selected.size === 0;
     ok.textContent = `确认入账（${selected.size}）`;
+    localizeSubtree(box);
   };
   paint();
 
@@ -1774,164 +1843,234 @@ function syncCardHtml() {
     <button class="ghost" id="sync-link-in">用链接登录</button>` + probe;
 }
 
+const SETTINGS_PANES = {
+  budget: '预算与信封',
+  appearance: '外观与语言',
+  reminder: '提醒',
+  currency: '货币与汇率',
+  sync: '同步与数据',
+};
+let settingsPane = 'root';
+let lastSettingsPane = 'budget';
+
+function openSettingsPane(pane) {
+  if (!SETTINGS_PANES[pane]) return;
+  lastSettingsPane = pane;
+  settingsPane = pane;
+  render(true);
+  window.scrollTo(0, 0);
+  const heading = document.getElementById('settings-title');
+  if (heading) heading.focus({ preventScroll: true });
+}
+
+function renderSettingsHome() {
+  const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
+  const st = S.settings;
+  const scaleLabel = textScaleValue() === 2 ? '特大' : textScaleValue() === 1.5 ? '大' : '标准';
+  const modeLabel = isTrack() ? '纯记账' : '预算';
+  const signedIn = typeof JarSync !== 'undefined' && JarSync.isLoggedIn && JarSync.isLoggedIn();
+  const rows = [
+    ['budget', '预算与信封', `${T(modeLabel)} · ${envs().length} ${T('个信封')}`],
+    ['appearance', '外观与语言', `${T('语言')} · ${T(scaleLabel)}`],
+    ['reminder', '提醒', st.reminderTime || '21:30'],
+    ['currency', '货币与汇率', `${st.incomeCurrency} → ${st.spendCurrency}`],
+    ['sync', '同步与数据', signedIn ? T('已登录') : T('未登录')],
+  ];
+  app.innerHTML = `
+    <div class="top"><div class="brand">${T('设置')}</div></div>
+    <div class="card settings-index">
+      ${rows.map(([id, label, summary]) => `<button type="button" class="settings-link" data-settings-pane="${id}">
+        <span class="settings-link-main"><b>${T(label)}</b><small>${summary}</small></span>
+        <span class="settings-chev" aria-hidden="true">›</span>
+      </button>`).join('')}
+    </div>
+  `;
+  document.querySelectorAll('[data-settings-pane]').forEach(b => {
+    b.onclick = () => openSettingsPane(b.dataset.settingsPane);
+  });
+}
+
 function renderSettings() {
+  if (settingsPane === 'root' || !SETTINGS_PANES[settingsPane]) return renderSettingsHome();
   const cy = currentCycle();
   const st = S.settings;
+  const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
+  const hiddenFor = pane => settingsPane === pane ? '' : ' hidden';
 
   app.innerHTML = `
-    <div class="top">
-      <div class="brand">设置</div>
+    <div class="settings-head">
+      <button type="button" class="settings-back" id="settings-back" aria-label="${T('返回设置')}">‹ <span>${T('设置')}</span></button>
+      <h1 class="settings-heading" id="settings-title" tabindex="-1">${T(SETTINGS_PANES[settingsPane])}</h1>
     </div>
 
-    <div class="section-title">你</div>
-    <div class="card">
-      <div class="row"><label>名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(st.userId)}" aria-label="名字 / ID"></div>
-      <div class="row"><label>应用名</label><input id="appname" type="text" maxlength="12" value="${escapeHtml(st.appName)}" aria-label="应用名"></div>
-    </div>
-
-    <div class="section-title">模式</div>
-    <div class="card">
-      <div class="seg" id="mode-seg">
-        <button data-mode="budget" class="${st.mode !== 'track' ? 'on' : ''}">预算</button>
-        <button data-mode="track" class="${st.mode === 'track' ? 'on' : ''}">纯记账</button>
+    <section class="settings-pane"${hiddenFor('appearance')}>
+      <div class="section-title">你</div>
+      <div class="card">
+        <div class="row"><label>名字 / ID</label><input id="uid" type="text" maxlength="12" value="${escapeHtml(st.userId)}" aria-label="名字 / ID"></div>
+        <div class="row"><label>应用名</label><input id="appname" type="text" maxlength="12" value="${escapeHtml(st.appName)}" aria-label="应用名"></div>
       </div>
-      <p class="footnote">预算模式会算「今天还能花」；纯记账只统计花了多少，不设上限。切换不丢数据。</p>
-    </div>
 
-    <div class="section-title">语言</div>
-    <div class="card">
-      <div class="seg" id="lang-seg">
-        ${((typeof I18n !== 'undefined') ? I18n.LANGS : [{ id: 'zh-Hans', label: '简' }]).map(l => `<button data-lang="${l.id}" class="${st.lang === l.id ? 'on' : ''}">${l.label}</button>`).join('')}
+      <div class="section-title">语言</div>
+      <div class="card">
+        <div class="seg" id="lang-seg">
+          ${((typeof I18n !== 'undefined') ? I18n.LANGS : [{ id: 'zh-Hans', label: '简' }]).map(l => `<button data-lang="${l.id}" class="${st.lang === l.id ? 'on' : ''}">${l.label}</button>`).join('')}
+        </div>
       </div>
-    </div>
 
-    <div class="section-title">文字大小</div>
-    <div class="card">
-      <div class="seg" id="text-scale-seg" role="group" aria-label="文字大小">
-        ${[[1, '标准'], [1.5, '大'], [2, '特大']].map(([v, label]) =>
-          `<button type="button" data-text-scale="${v}" class="${textScaleValue() === v ? 'on' : ''}" aria-pressed="${textScaleValue() === v}">${label}</button>`).join('')}
+      <div class="section-title">文字大小</div>
+      <div class="card">
+        <div class="seg" id="text-scale-seg" role="group" aria-label="文字大小">
+          ${[[1, '标准'], [1.5, '大'], [2, '特大']].map(([v, label]) =>
+            `<button type="button" data-text-scale="${v}" class="${textScaleValue() === v ? 'on' : ''}" aria-pressed="${textScaleValue() === v}">${label}</button>`).join('')}
+        </div>
       </div>
-    </div>
 
-    <div class="section-title">庆祝</div>
-    <div class="card">
-      <div class="row"><label>彩带与音效</label>
-        <select id="celebrate" aria-label="彩带与音效">
-          <option value="1" ${st.celebrate !== false ? 'selected' : ''}>开</option>
-          <option value="0" ${st.celebrate === false ? 'selected' : ''}>关</option>
-        </select>
+      <div class="section-title">庆祝</div>
+      <div class="card">
+        <div class="row"><label>彩带与音效</label>
+          <select id="celebrate" aria-label="彩带与音效">
+            <option value="1" ${st.celebrate !== false ? 'selected' : ''}>开</option>
+            <option value="0" ${st.celebrate === false ? 'selected' : ''}>关</option>
+          </select>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <div class="section-title">提醒</div>
-    <div class="card">
-      <div class="row"><label>每天提醒时间</label><input id="rem-time" type="time" value="${st.reminderTime}" aria-label="每天提醒时间"></div>
-      <button class="ghost" id="ics">导出日历提醒（.ics）</button>
-      <p class="footnote">网页不能在后台推送。导出后导入手机日历，每天到点提醒你记一笔。</p>
-    </div>
-
-    <div class="section-title">${isTrack() ? '分类' : '信封'}</div>
-    <div class="card">
-      ${envs().map(e => `
-        <div class="env-row">
-          <button class="swatch" data-color="${e.id}" aria-label="换颜色"><span style="background:${e.color}"></span></button>
-          <input class="en" data-rename="${e.id}" value="${escapeHtml(e.name)}" maxlength="8" aria-label="信封名称" ${e.kind === 'saving' ? 'disabled' : ''}>
-          ${isTrack() ? '' : `<input class="ea" data-budget="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${round2(fromBase(cy.alloc[e.id] || 0, SP()))}" aria-label="本期信封预算">
-          <button class="chip" data-fillbudget="${e.id}" aria-label="补足剩余">补</button>`}
-          ${e.kind === 'saving' ? '<span class="lock">固定</span>' : `<button class="del" data-del="${e.id}" aria-label="删除">✕</button>`}
-        </div>`).join('')}
-      <button class="link-row" id="add-env">${isTrack() ? '添加分类' : '添加信封'}</button>
-    </div>
-    ${isTrack() ? '' : `<div class="card-foot"><span>合计</span><b id="set-total"></b></div>
-    <div class="card-foot"><span>剩余</span><b id="set-left"></b></div>`}
-
-    <div class="section-title">固定支出</div>
-    <div class="card">
-      ${recurringList().map(r => {
-        const env = envs().find(e => e.id === r.env) || {};
-        return `<button class="rec-row" data-rec="${r.id}">
-          <span class="dot" style="background:${env.color || '#8A8F98'}"></span>
-          <span class="rec-main">
-            <span class="rec-name">${escapeHtml(r.name)}</span>
-            <span class="rec-meta"><span>每月 ${r.day} 号</span> · <span>${escapeHtml(env.name || '')}</span></span>
-          </span>
-          <span class="rec-amt">${fmt(r.amount, r.currency || SP())}</span>
-        </button>`;
-      }).join('')}
-      <button class="link-row" id="add-rec">添加固定支出</button>
-    </div>
-
-    <div class="section-title">周期</div>
-    <div class="card">
-      <div class="row"><label>到账方式</label>
-        <select id="cycle-mode" aria-label="到账方式">
-          <option value="monthly" ${st.cycleMode !== 'interval' ? 'selected' : ''}>每月固定日</option>
-          <option value="interval" ${st.cycleMode === 'interval' ? 'selected' : ''}>每隔 N 天</option>
-        </select>
+    <section class="settings-pane"${hiddenFor('reminder')}>
+      <div class="section-title">提醒</div>
+      <div class="card">
+        <div class="row"><label>每天提醒时间</label><input id="rem-time" type="time" value="${st.reminderTime}" aria-label="每天提醒时间"></div>
+        <button class="ghost" id="ics">导出日历提醒（.ics）</button>
+        <p class="footnote">网页不能在后台推送。导出后导入手机日历，每天到点提醒你记一笔。</p>
       </div>
-      <div class="row" id="row-startday" style="${st.cycleMode === 'interval' ? 'display:none' : ''}"><label>每月到账日</label><input id="set-day" type="number" min="1" max="31" value="${st.startDay}" aria-label="每月到账日"></div>
-      <div class="row" id="row-interval" style="${st.cycleMode === 'interval' ? '' : 'display:none'}"><label>间隔天数</label><input id="set-interval" type="number" min="1" max="60" value="${st.intervalDays}" aria-label="间隔天数"></div>
-    </div>
+    </section>
+
+    <section class="settings-pane"${hiddenFor('budget')}>
+      <div class="section-title">模式</div>
+      <div class="card">
+        <div class="seg" id="mode-seg">
+          <button data-mode="budget" class="${st.mode !== 'track' ? 'on' : ''}">预算</button>
+          <button data-mode="track" class="${st.mode === 'track' ? 'on' : ''}">纯记账</button>
+        </div>
+        <p class="footnote">预算模式会算「今天还能花」；纯记账只统计花了多少，不设上限。切换不丢数据。</p>
+      </div>
+
+      <div class="section-title">${isTrack() ? '分类' : '信封'}</div>
+      <div class="card">
+        ${envs().map(e => `
+          <div class="env-row">
+            <button class="swatch" data-color="${e.id}" aria-label="换颜色"><span style="background:${e.color}"></span></button>
+            <input class="en" data-rename="${e.id}" value="${escapeHtml(e.name)}" maxlength="8" aria-label="信封名称" ${e.kind === 'saving' ? 'disabled' : ''}>
+            ${isTrack() ? '' : `<input class="ea" data-budget="${e.id}" type="number" inputmode="decimal" min="0" step="50" value="${round2(fromBase(cy.alloc[e.id] || 0, SP()))}" aria-label="本期信封预算">
+            <button class="chip" data-fillbudget="${e.id}" aria-label="补足剩余">补</button>`}
+            ${e.kind === 'saving' ? '<span class="lock">固定</span>' : `<button class="del" data-del="${e.id}" aria-label="删除">✕</button>`}
+          </div>`).join('')}
+        <button class="link-row" id="add-env">${isTrack() ? '添加分类' : '添加信封'}</button>
+      </div>
+      ${isTrack() ? '' : `<div class="card-foot"><span>合计</span><b id="set-total"></b></div>
+      <div class="card-foot"><span>剩余</span><b id="set-left"></b></div>`}
+
+      <div class="section-title">固定支出</div>
+      <div class="card">
+        ${recurringList().map(r => {
+          const env = envs().find(e => e.id === r.env) || {};
+          return `<button class="rec-row" data-rec="${r.id}">
+            <span class="dot" style="background:${env.color || '#8A8F98'}"></span>
+            <span class="rec-main">
+              <span class="rec-name">${escapeHtml(r.name)}</span>
+              <span class="rec-meta"><span>每月 ${r.day} 号</span> · <span>${escapeHtml(env.name || '')}</span></span>
+            </span>
+            <span class="rec-amt">${fmt(r.amount, r.currency || SP())}</span>
+          </button>`;
+        }).join('')}
+        <button class="link-row" id="add-rec">添加固定支出</button>
+      </div>
+
+      <div class="section-title">周期</div>
+      <div class="card">
+        <div class="row"><label>到账方式</label>
+          <select id="cycle-mode" aria-label="到账方式">
+            <option value="monthly" ${st.cycleMode !== 'interval' ? 'selected' : ''}>每月固定日</option>
+            <option value="interval" ${st.cycleMode === 'interval' ? 'selected' : ''}>每隔 N 天</option>
+          </select>
+        </div>
+        <div class="row" id="row-startday" style="${st.cycleMode === 'interval' ? 'display:none' : ''}"><label>每月到账日</label><input id="set-day" type="number" min="1" max="31" value="${st.startDay}" aria-label="每月到账日"></div>
+        <div class="row" id="row-interval" style="${st.cycleMode === 'interval' ? '' : 'display:none'}"><label>间隔天数</label><input id="set-interval" type="number" min="1" max="60" value="${st.intervalDays}" aria-label="间隔天数"></div>
+      </div>
       <div class="card-foot"><span>当前一期</span><b>${cy.start} → ${cy.end}</b></div>
       <button class="ghost" id="new-cycle">现在开始新一期</button>
 
-    <div class="section-title">同步</div>
-    <div class="card">
-      ${syncCardHtml()}
-    </div>
-
-    <div class="section-title">货币</div>
-    <div class="card">
-      <div class="row" style="border-bottom:0;padding-bottom:0"><label>生活费货币</label></div>
-      <div class="seg" id="inc-seg">
-        ${Object.keys(CURS).map(k => `<button data-c="${k}" class="${k === st.incomeCurrency ? 'on' : ''}">${CURS[k].name}</button>`).join('')}
+      <div class="section-title">本期生活费</div>
+      <div class="card">
+        <div class="row"><label>${T('本期生活费')} (${CURS[cy.incomeCurrency].sym})</label><input id="set-income" type="number" min="0" step="100" value="${cy.income}" aria-label="本期生活费"></div>
+        <div class="sum"><span>折合</span><b>${M(cy.incomeBase)}</b></div>
       </div>
-      <div class="row" style="border-bottom:0;padding:14px 0 0"><label>花销货币</label></div>
-      <div class="seg" id="sp-seg">
-        ${Object.keys(CURS).map(k => `<button data-c="${k}" class="${k === st.spendCurrency ? 'on' : ''}">${CURS[k].name}</button>`).join('')}
+    </section>
+
+    <section class="settings-pane"${hiddenFor('currency')}>
+      <div class="section-title">货币</div>
+      <div class="card">
+        <div class="row" style="border-bottom:0;padding-bottom:0"><label>生活费货币</label></div>
+        <div class="seg" id="inc-seg">
+          ${Object.keys(CURS).map(k => `<button data-c="${k}" class="${k === st.incomeCurrency ? 'on' : ''}">${CURS[k].name}</button>`).join('')}
+        </div>
+        <div class="row" style="border-bottom:0;padding:14px 0 0"><label>花销货币</label></div>
+        <div class="seg" id="sp-seg">
+          ${Object.keys(CURS).map(k => `<button data-c="${k}" class="${k === st.spendCurrency ? 'on' : ''}">${CURS[k].name}</button>`).join('')}
+        </div>
+        ${st.incomeCurrency === st.spendCurrency ? '' : rateRowsHtml(st.rates, st.spendCurrency)}
+        <p class="footnote" style="margin:12px 0 14px">两个可以选一样的；不一样时按汇率换算显示。</p>
       </div>
-      ${st.incomeCurrency === st.spendCurrency ? '' : rateRowsHtml(st.rates, st.spendCurrency)}
-      <p class="footnote" style="margin:12px 0 14px">两个可以选一样的；不一样时按汇率换算显示。</p>
-    </div>
-    <div class="card-foot"><span>上次核对</span><b>${st.ratesUpdated}（${staleDays()} 天前）</b></div>
-    <button class="ghost" id="rate-today">现在核对</button>
+      <div class="card-foot"><span>上次核对</span><b>${st.ratesUpdated}（${staleDays()} 天前）</b></div>
+      <button class="ghost" id="rate-today">现在核对</button>
 
-    <div class="section-title">自动汇率</div>
-    <div class="card">
-      <div class="row"><label>自动获取</label>
-        <select id="auto-rate" aria-label="自动获取最新汇率">
-          <option value="1" ${st.autoRate ? 'selected' : ''}>开 · 每 12 小时</option>
-          <option value="0" ${!st.autoRate ? 'selected' : ''}>关 · 只手动</option>
-        </select>
+      <div class="section-title">自动汇率</div>
+      <div class="card">
+        <div class="row"><label>自动获取</label>
+          <select id="auto-rate" aria-label="自动获取最新汇率">
+            <option value="1" ${st.autoRate ? 'selected' : ''}>开 · 每 12 小时</option>
+            <option value="0" ${!st.autoRate ? 'selected' : ''}>关 · 只手动</option>
+          </select>
+        </div>
       </div>
-    </div>
-    <div class="card-foot"><span>上次获取</span><b>${escapeHtml(rateMetaText())}</b></div>
-    ${st.rateError ? `<div class="card-foot"><span>上次失败</span><b class="bad" style="font-size:0.6875rem;max-width:60%;text-align:right">${escapeHtml(st.rateError)}</b></div>` : ''}
-    <p class="footnote">公开免费接口（open.er-api.com，备用 jsDelivr），不需要 key，不上传你的数据。取不到就沿用上次；每 ${RATE_CHECK_DAYS} 天提醒核对一次。</p>
-    <button class="ghost" id="fetch-rate">立即获取最新汇率</button>
+      <div class="card-foot"><span>上次获取</span><b>${escapeHtml(rateMetaText())}</b></div>
+      ${st.rateError ? `<div class="card-foot"><span>上次失败</span><b class="bad" style="font-size:0.6875rem;max-width:60%;text-align:right">${escapeHtml(st.rateError)}</b></div>` : ''}
+      <p class="footnote">公开免费接口（open.er-api.com，备用 jsDelivr），不需要 key，不上传你的数据。取不到就沿用上次；每 ${RATE_CHECK_DAYS} 天提醒核对一次。</p>
+      <button class="ghost" id="fetch-rate">立即获取最新汇率</button>
+    </section>
 
-    <div class="card">
-      <div class="row"><label>本期生活费（${CURS[cy.incomeCurrency].sym}）</label><input id="set-income" type="number" min="0" step="100" value="${cy.income}" aria-label="本期生活费"></div>
-      <div class="sum"><span>折合</span><b>${M(cy.incomeBase)}</b></div>
-    </div>
+    <section class="settings-pane"${hiddenFor('sync')}>
+      <div class="section-title">同步</div>
+      <div class="card">
+        ${syncCardHtml()}
+      </div>
 
-    <div class="card">
-      <a class="ghost" href="admin.html" target="_blank" rel="noopener"
-         style="display:block;text-align:center;text-decoration:none;color:var(--blue)">打开后台看数据</a>
-      <button class="ghost" id="do-copy">复制备份（换站时用）</button>
-      <button class="ghost" id="do-paste">从剪贴板恢复</button>
-      <button class="ghost" id="do-export">导出数据（JSON）</button>
-      <button class="ghost" id="do-import">导入数据</button>
-      <input type="file" id="file-input" accept="application/json" hidden>
-      <button class="ghost danger" id="do-clear">清空全部数据</button>
-    </div>
+      <div class="section-title">数据</div>
+      <div class="card">
+        <a class="ghost" href="admin.html" target="_blank" rel="noopener"
+           style="display:block;text-align:center;text-decoration:none;color:var(--blue)">打开后台看数据</a>
+        <button class="ghost" id="do-copy">复制备份（换站时用）</button>
+        <button class="ghost" id="do-paste">从剪贴板恢复</button>
+        <button class="ghost" id="do-export">导出数据（JSON）</button>
+        <button class="ghost" id="do-import">导入数据</button>
+        <input type="file" id="file-input" accept="application/json" hidden>
+        <button class="ghost danger" id="do-clear">清空全部数据</button>
+      </div>
 
-    <p class="hint">数据只存在这台设备的浏览器里。换设备或清缓存会丢，建议每周导出一次。</p>
-    <p class="hint" style="text-align:center;margin-top:18px;opacity:.6">版本 ${BUILD}</p>
-    <p class="hint">不收集任何账目数据。只统计页面访问次数，以及「完成设置 / 记一笔」两个动作——不含金额、备注、分类。开启「请勿追踪」时不发任何统计。</p>
+      <p class="hint">数据只存在这台设备的浏览器里。换设备或清缓存会丢，建议每周导出一次。</p>
+      <p class="hint" style="text-align:center;margin-top:18px;opacity:.6">${T('版本')} ${BUILD}</p>
+      <p class="hint">不收集任何账目数据。只统计页面访问次数，以及「完成设置 / 记一笔」两个动作——不含金额、备注、分类。开启「请勿追踪」时不发任何统计。</p>
+    </section>
   `;
 
   const el = id => document.getElementById(id);
+  el('settings-back').onclick = () => {
+    settingsPane = 'root';
+    render(true);
+    window.scrollTo(0, 0);
+    const trigger = document.querySelector(`[data-settings-pane="${lastSettingsPane}"]`);
+    if (trigger) trigger.focus({ preventScroll: true });
+  };
 
   const refreshTotal = () => {
     const totalEl = el('set-total');
@@ -2447,7 +2586,15 @@ if (tabbarEl) {
     const btn = e.target.closest && e.target.closest('button[data-tab]');
     if (!btn) return;
     const t = btn.dataset.tab;
-    if (t === route) return;
+    if (t === route) {
+      if (t === 'settings' && settingsPane !== 'root') {
+        settingsPane = 'root';
+        window.scrollTo(0, 0);
+        render(false);
+      }
+      return;
+    }
+    if (t === 'settings') settingsPane = 'root';
     route = t;
     window.scrollTo(0, 0);
     render(false);
