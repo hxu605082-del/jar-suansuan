@@ -1,0 +1,15 @@
+{
+  "name": "余 · 生活费信封",
+  "short_name": "余",
+  "description": "按到账日滚动的信封式生活费管理",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14171C",
+  "theme_color": "#14171C",
+  "lang": "zh-Hans",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

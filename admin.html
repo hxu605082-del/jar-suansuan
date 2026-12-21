@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Jar · 后台</title>
+<meta name="theme-color" content="#0b0d12" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<style>
+:root{
+  color-scheme: dark;
+  --ink:#eef1f6; --muted:rgba(238,241,246,.56); --dim:rgba(238,241,246,.34);
+  --glass:rgba(255,255,255,.055); --line:rgba(255,255,255,.09);
+  --accent:#ff9f0a; --red:#ff453a; --green:#30d158; --blue:#0a84ff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1100px 620px at 8% -12%, #16385c 0%, transparent 62%),
+    radial-gradient(900px 520px at 92% -6%, #3b2a63 0%, transparent 58%),
+    radial-gradient(900px 640px at 50% 112%, #0d3a34 0%, transparent 62%),
+    #0b0d12;
+  background-attachment:fixed;
+  padding:28px 20px calc(40px + env(safe-area-inset-bottom));
+}
+.wrap{max-width:1180px;margin:0 auto}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+h1{margin:0;font-size:30px;letter-spacing:-.5px;font-weight:700}
+.sub{color:var(--muted);font-size:14px;margin-top:6px}
+.badge{font-size:12px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);
+  background:var(--glass);color:var(--muted);backdrop-filter:blur(10px)}
+.actions{display:flex;gap:8px;align-items:center}
+.actions a,.actions button{
+  font:inherit;font-size:13px;color:var(--ink);text-decoration:none;
+  padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--glass);
+  backdrop-filter:blur(10px);cursor:pointer
+}
+.actions a:active,.actions button:active{opacity:.6}
+
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+.card{
+  background:var(--glass);border:1px solid var(--line);border-radius:20px;
+  padding:18px 18px 16px;backdrop-filter:blur(20px) saturate(140%);
+  box-shadow:0 18px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
+  position:relative;overflow:hidden;
+}
+.card::after{
+  content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;
+  background:linear-gradient(160deg, rgba(255,255,255,.08), transparent 42%);
+}
+.card h2{margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.big{font-size:36px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+.big small{font-size:16px;color:var(--muted);font-weight:500;margin-right:4px;letter-spacing:0}
+.kv{display:flex;justify-content:space-between;padding:7px 0;font-size:14px;border-bottom:1px solid rgba(255,255,255,.05)}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600}
+
+.c1{grid-column:span 3}.c2{grid-column:span 4}.c3{grid-column:span 5}
+.c4{grid-column:span 6}.c5{grid-column:span 7}.c6{grid-column:span 12}
+@media (max-width:900px){.c1,.c2,.c3{grid-column:span 6}.c4,.c5{grid-column:span 12}}
+@media (max-width:560px){.c1,.c2,.c3,.c4,.c5{grid-column:span 12}}
+
+.bars{display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:6px}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%}
+.bar i{display:block;width:100%;border-radius:6px 6px 3px 3px;
+  background:linear-gradient(180deg,#ffb84d,#ff7a00);min-height:3px;box-shadow:0 6px 18px rgba(255,140,0,.28)}
+.bar em{font-size:10px;font-style:normal;color:var(--dim)}
+
+.rows{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.row{display:flex;align-items:center;gap:10px;font-size:13px}
+.row .name{width:70px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .track{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}
+.row .track i{display:block;height:100%;border-radius:5px}
+.row .val{width:92px;text-align:right;color:var(--muted)}
+
+.tx{display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:14px;border-bottom:1px solid rgba(255,255,255,.05)}
+.tx:last-child{border-bottom:0}
+.tx .meta{color:var(--dim);font-size:12px;margin-top:2px}
+.tx b{font-weight:600;white-space:nowrap}
+
+.empty{padding:40px 10px;text-align:center;color:var(--muted);line-height:1.7}
+.empty a{color:var(--accent)}
+footer{margin-top:22px;color:var(--dim);font-size:12px;text-align:center;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>后台概览</h1>
+      <div class="sub" id="sub">本机数据</div>
+    </div>
+    <div class="actions">
+      <span class="badge" id="ver">v31</span>
+      <button id="csv">导出 CSV</button>
+      <a href="index.html">回到 App</a>
+    </div>
+  </header>
+
+  <div id="app"></div>
+
+  <div class="wrap" style="padding:0;margin-top:26px">
+    <div class="card" id="cloud">
+      <h2 style="margin:0 0 10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)">云端使用统计</h2>
+      <div id="cloud-body" style="color:var(--muted);font-size:14px;line-height:1.7">正在读取…</div>
+    </div>
+  </div>
+
+  <footer>
+    数据来自这台设备的浏览器（localStorage）。<br>
+    换设备、清缓存会丢；想要多设备/多人数据，需要后端支撑。
+  </footer>
+</div>
+
+<script>
+const KEY = 'yue.v1';
+const CURS = { HKD: { sym: 'HK$' }, CNY: { sym: '¥' }, USD: { sym: 'US$' } };
+const ENVS_FALLBACK = [
+  { id: 'saving', name: '存款', color: '#30d158', kind: 'saving' },
+  { id: 'food', name: '吃饭', color: '#ff9f0a', kind: 'spend' },
+  { id: 'grocery', name: '买菜日用', color: '#ffd60a', kind: 'spend' },
+  { id: 'transit', name: '交通订阅', color: '#0a84ff', kind: 'spend' },
+];
+
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+
+const root = document.getElementById('app');
+const now = new Date();
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+if (!S || !S.settings || !Array.isArray(S.txs) || !S.txs.length) {
+  root.innerHTML = `<div class="card c6"><div class="empty">
+    这台设备上还没有数据。<br>
+    打开 <a href="index.html">App</a> 记几笔，再回来看。
+  </div></div>`;
+} else {
+  render(S);
+}
+
+function money(base, cur) {
+  const sym = (CURS[cur] || CURS.HKD).sym;
+  const v = Math.abs(base);
+  const digits = Math.abs(v - Math.round(v)) < 0.005 ? 0 : 2;
+  return sym + ' ' + v.toLocaleString('en-HK', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function render(S) {
+  const st = S.settings;
+  const cur = st.spendCurrency || 'HKD';
+  const rates = st.rates || { HKD: 1, CNY: 1.09, USD: 7.8 };
+  const toDisplay = base => base / (rates[cur] || 1);
+
+  const txs = S.txs.filter(t => t.type === 'exp');
+  const total = txs.reduce((s, t) => s + (t.base || 0), 0);
+  const days = new Set(txs.map(t => iso(new Date(t.at))));
+  const sorted = [...txs].sort((a, b) => b.at.localeCompare(a.at));
+
+  /* 连续记账天数（从今天或昨天往回数） */
+  let streak = 0;
+  for (let i = 0; i < 400; i++) {
+    const d = iso(addDays(now, -i));
+    if (days.has(d)) streak++;
+    else if (i === 0) continue;
+    else break;
+  }
+
+  /* 近 7 天 */
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = iso(addDays(now, -i));
+    const v = txs.filter(t => iso(new Date(t.at)) === d).reduce((s, t) => s + t.base, 0);
+    week.push({ d, v });
+  }
+  const weekMax = Math.max(...week.map(w => w.v), 1);
+
+  /* 分类占比（全部时间） */
+  const envs = (st.envelopes && st.envelopes.length ? st.envelopes : ENVS_FALLBACK);
+  const byEnv = {};
+  txs.forEach(t => { byEnv[t.env] = (byEnv[t.env] || 0) + t.base; });
+  const catRows = envs.filter(e => e.kind === 'spend')
+    .map(e => ({ name: e.name, color: e.color, v: byEnv[e.id] || 0 }))
+    .filter(x => x.v > 0)
+    .sort((a, b) => b.v - a.v);
+  const catTotal = catRows.reduce((s, x) => s + x.v, 0) || 1;
+
+  /* 当前周期信封 */
+  const cyc = S.cycles && S.currentCycleId ? S.cycles[S.currentCycleId] : null;
+  const cycRows = cyc ? envs.map(e => {
+    const spent = txs.filter(t => t.cycle === cyc.id && t.env === e.id).reduce((s, t) => s + t.base, 0);
+    return { name: e.name, color: e.color, spent, budget: (cyc.alloc || {})[e.id] || 0, kind: e.kind };
+  }).filter(x => x.budget > 0 || x.spent > 0) : [];
+
+  const weekBars = week.map(w => {
+    const h = Math.max(3, Math.round((w.v / weekMax) * 100));
+    return `<div class="bar"><i style="height:${h}%"></i><em>${w.d.slice(8)}</em></div>`;
+  }).join('');
+
+  const cats = catRows.map(x => `<div class="row">
+    <span class="name">${esc(x.name)}</span>
+    <span class="track"><i style="width:${(x.v / catTotal) * 100}%;background:${x.color}"></i></span>
+    <span class="val">${Math.round((x.v / catTotal) * 100)}% · ${money(toDisplay(x.v), cur)}</span>
+  </div>`).join('');
+
+  const cycList = cycRows.map(x => {
+    const pct = x.budget > 0 ? Math.min(100, (x.spent / x.budget) * 100) : 0;
+    const over = x.budget > 0 && x.spent > x.budget;
+    return `<div class="row">
+      <span class="name">${esc(x.name)}</span>
+      <span class="track"><i style="width:${pct}%;background:${over ? 'var(--red)' : x.color}"></i></span>
+      <span class="val">${money(toDisplay(x.spent), cur)}${x.budget ? ' / ' + money(toDisplay(x.budget), cur) : ''}</span>
+    </div>`;
+  }).join('');
+
+  const recent = sorted.slice(0, 8).map(t => {
+    const e = envs.find(x => x.id === t.env) || { name: '记录' };
+    const d = new Date(t.at);
+    return `<div class="tx">
+      <div><div>${esc(t.note || e.name)}</div><div class="meta">${esc(e.name)} · ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div></div>
+      <b>${money(toDisplay(t.base), cur)}</b>
+    </div>`;
+  }).join('');
+
+  const first = sorted.length ? new Date(sorted[sorted.length - 1].at) : null;
+  const last = sorted.length ? new Date(sorted[0].at) : null;
+  const avg = txs.length ? total / txs.length : 0;
+  const activeRate = first ? Math.round((days.size / Math.max(1, (Math.round((now - first) / 86400000) + 1))) * 100) : 0;
+
+  document.getElementById('sub').textContent =
+    `${esc(st.appName || 'Jar')} · 本机数据 · 更新于 ${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  root.innerHTML = `
+  <div class="grid">
+    <div class="card c1">
+      <h2>累计支出</h2>
+      <div class="big"><small>${(CURS[cur] || CURS.HKD).sym}</small>${Math.round(toDisplay(total)).toLocaleString('en-HK')}</div>
+      <div class="kv"><span>笔数</span><b>${txs.length}</b></div>
+      <div class="kv"><span>平均每笔</span><b>${money(toDisplay(avg), cur)}</b></div>
+    </div>
+
+    <div class="card c1">
+      <h2>记账天数</h2>
+      <div class="big">${days.size}</div>
+      <div class="kv"><span>连续</span><b>${streak} 天</b></div>
+      <div class="kv"><span>活跃率</span><b>${activeRate}%</b></div>
+    </div>
+
+    <div class="card c1">
+      <h2>日均</h2>
+      <div class="big">${money(toDisplay(total / Math.max(1, days.size)), cur)}</div>
+      <div class="kv"><span>首次记录</span><b>${first ? first.getMonth() + 1 + '/' + first.getDate() : '—'}</b></div>
+      <div class="kv"><span>最后记录</span><b>${last ? last.getMonth() + 1 + '/' + last.getDate() : '—'}</b></div>
+    </div>
+
+    <div class="card c1">
+      <h2>本期</h2>
+      <div class="big">${cyc ? money(toDisplay(txs.filter(t => t.cycle === cyc.id).reduce((s, t) => s + t.base, 0)), cur) : '—'}</div>
+      <div class="kv"><span>周期</span><b>${cyc ? cyc.start.slice(5) + ' → ' + cyc.end.slice(5) : '未开始'}</b></div>
+      <div class="kv"><span>预算</span><b>${cyc ? money(toDisplay(Object.values(cyc.alloc || {}).reduce((a, b) => a + b, 0)), cur) : '—'}</b></div>
+    </div>
+
+    <div class="card c5">
+      <h2>近 7 天</h2>
+      <div class="bars">${weekBars}</div>
+    </div>
+
+    <div class="card c3">
+      <h2>分类占比</h2>
+      ${cats ? `<div class="rows">${cats}</div>` : '<div class="empty">还没有支出</div>'}
+    </div>
+
+    <div class="card c4">
+      <h2>本期信封</h2>
+      ${cycList ? `<div class="rows">${cycList}</div>` : '<div class="empty">本期还没有预算</div>'}
+    </div>
+
+    <div class="card c4">
+      <h2>最近记录</h2>
+      ${recent || '<div class="empty">还没有记录</div>'}
+    </div>
+  </div>`;
+
+  document.getElementById('ver').textContent = 'v31';
+
+  document.getElementById('csv').onclick = () => {
+    const head = '日期,时间,分类,金额,币种,折合基准,备注\n';
+    const body = [...S.txs].sort((a, b) => a.at.localeCompare(b.at)).map(t => {
+      const d = new Date(t.at);
+      const e = envs.find(x => x.id === t.env) || {};
+      return [
+        iso(d), `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+        '"' + (e.name || '') + '"', t.amount, t.currency || '', t.base,
+        '"' + (t.note || '').replace(/"/g, '""') + '"',
+      ].join(',');
+    }).join('\n');
+    const blob = new Blob(['\ufeff' + head + body], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'jar-transactions.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------------- 云端使用统计 ---------------- */
+const SUPA_URL = 'https://oyjrfqbqpyjuqiavkxez.supabase.co';
+const SUPA_KEY = 'sb_publishable_DRVBTuCnhywBB-rrnUQqrA_-Swwj8_u';
+const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error('加载失败'));
+    document.head.appendChild(s);
+  });
+}
+
+async function loadCloud() {
+  const box = document.getElementById('cloud-body');
+  try {
+    if (!window.supabase) await loadScript(CDN);
+    const client = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+    const { data: sess } = await client.auth.getSession();
+    if (!sess.session) {
+      box.innerHTML = `没登录，只能看到本机那一半。先回 <a href="index.html" style="color:var(--accent)">App</a> 登录，再回来看。`;
+      return;
+    }
+    const { data, error } = await client.from('usage_daily').select('day,owner,tx_count').order('day', { ascending: false }).limit(2000);
+    if (error) {
+      box.innerHTML = `读不到数据集：${esc(error.message)}<br>
+        <span style="color:var(--dim)">如果提示权限不足，说明管理员策略还没建。SQL 见文档 supabase/admin.sql。</span>`;
+      return;
+    }
+    if (!data || !data.length) { box.innerHTML = '暂时还没有任何使用记录。'; return; }
+
+    const users = new Set(data.map(r => r.owner));
+    const byDay = {};
+    data.forEach(r => { byDay[r.day] = (byDay[r.day] || 0) + r.tx_count; });
+    const days = Object.keys(byDay).sort().slice(-7);
+    const today = new Date().toISOString().slice(0, 10);
+    const activeToday = new Set(data.filter(r => r.day === today).map(r => r.owner)).size;
+    const totalTx = data.reduce((s, r) => s + r.tx_count, 0);
+
+    const bars = days.map(d => {
+      const v = byDay[d];
+      const max = Math.max(...days.map(x => byDay[x]), 1);
+      return `<div class="bar" title="${d} · ${v}">
+        <i style="height:${Math.max(4, Math.round(v / max * 100))}%"></i><em>${d.slice(5)}</em></div>`;
+    }).join('');
+
+    const perUser = {};
+    data.forEach(r => {
+      perUser[r.owner] = perUser[r.owner] || { days: 0, tx: 0, last: '' };
+      perUser[r.owner].days++;
+      perUser[r.owner].tx += r.tx_count;
+      if (r.day > perUser[r.owner].last) perUser[r.owner].last = r.day;
+    });
+    const rows = Object.entries(perUser)
+      .sort((a, b) => b[1].last.localeCompare(a[1].last) || b[1].tx - a[1].tx)
+      .map(([id, v]) => `<div class="tx">
+        <div><div style="font-family:ui-monospace,monospace;font-size:12px">${esc(id.slice(0, 8))}…</div>
+          <div class="meta">最后活跃 ${esc(v.last)}</div></div>
+        <b>${v.days} 天 · ${v.tx} 笔</b>
+      </div>`).join('');
+
+    box.innerHTML = `
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px">
+        <div><div class="big" style="font-size:26px">${users.size}</div><div style="font-size:12px;color:var(--dim)">总用户</div></div>
+        <div><div class="big" style="font-size:26px">${activeToday}</div><div style="font-size:12px;color:var(--dim)">今日活跃</div></div>
+        <div><div class="big" style="font-size:26px">${totalTx}</div><div style="font-size:12px;color:var(--dim)">累计笔数</div></div>
+      </div>
+      <div class="bars" style="height:90px">${bars}</div>
+      <div style="margin-top:16px">${rows}</div>
+      <div style="margin-top:10px;font-size:12px;color:var(--dim)">只统计「哪天记了几笔」，不含金额、备注、分类。</div>`;
+  } catch (e) {
+    box.innerHTML = '读取失败：' + esc(e.message || String(e));
+  }
+}
+loadCloud();
+</script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Jar · 连接自检</title>
+<meta name="theme-color" content="#0b0d12" />
+<style>
+:root{color-scheme:dark;--ink:#eef1f6;--muted:rgba(238,241,246,.6);--dim:rgba(238,241,246,.34);
+  --glass:rgba(255,255,255,.055);--line:rgba(255,255,255,.09);--ok:#30d158;--bad:#ff453a;--warn:#ffd60a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);background:
+  radial-gradient(900px 520px at 8% -10%,#16385c 0%,transparent 62%),
+  radial-gradient(800px 460px at 92% -6%,#3b2a63 0%,transparent 58%),
+  radial-gradient(800px 560px at 50% 112%,#0d3a34 0%,transparent 62%),#0b0d12;
+  background-attachment:fixed;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC",sans-serif;
+  padding:28px 20px 60px}
+.wrap{max-width:720px;margin:0 auto}
+h1{margin:0 0 6px;font-size:26px;letter-spacing:-.4px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:20px;line-height:1.6}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:18px;
+  backdrop-filter:blur(20px);box-shadow:0 18px 40px rgba(0,0,0,.28)}
+button{font:inherit;font-size:15px;font-weight:600;color:#111;background:#ff9f0a;border:0;
+  padding:13px 20px;border-radius:12px;cursor:pointer;width:100%}
+button:disabled{opacity:.5}
+.row{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+.row:last-child{border-bottom:0}
+.icon{width:22px;flex:0 0 auto;font-weight:700}
+.ok .icon{color:var(--ok)} .bad .icon{color:var(--bad)} .warn .icon{color:var(--warn)} .run .icon{color:var(--muted)}
+.name{flex:1}
+.detail{color:var(--dim);font-size:12px;margin-top:3px;white-space:pre-wrap;word-break:break-word}
+.pending{color:var(--muted)}
+.actions{margin-top:16px;display:flex;gap:10px}
+.actions a{flex:1;text-align:center;text-decoration:none;color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:12px;font-size:14px}
+footer{margin-top:18px;color:var(--dim);font-size:12px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>连接自检</h1>
+  <div class="sub">依次检查：脚本加载 → 连接 → 会话 → 数据权限。<br>不会读取你的账目内容，只做权限探测。</div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="row"><span class="name">当前页面地址<span class="detail" id="diag-origin">—</span></span></div>
+    <div class="row"><span class="name">地址里有没有登录令牌<span class="detail" id="diag-hash">—</span></span></div>
+    <div class="row"><span class="name">本机有没有保存登录态<span class="detail" id="diag-store">—</span></span></div>
+  </div>
+
+  <div class="card">
+    <div id="list"></div>
+    <div class="actions">
+      <button id="run">运行自检</button>
+    </div>
+  </div>
+
+  <footer>
+    如果某项失败，把那一行的灰字发给我就能定位。<br>
+    常见错误码：<b>42501</b> = RLS 权限被拒；<b>42P01</b> = 表不存在（SQL 没跑）；
+    <b>PGRST301</b> = JWT 无效（key 填错）。
+  </footer>
+</div>
+
+<script>
+const SUPA_URL = 'https://oyjrfqbqpyjuqiavkxez.supabase.co';
+const SUPA_KEY = 'sb_publishable_DRVBTuCnhywBB-rrnUQqrA_-Swwj8_u';
+const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+
+const list = document.getElementById('list');
+const runBtn = document.getElementById('run');
+let client = null;
+
+/* 诊断：页面地址 / 回跳令牌 / 本地登录态 */
+(function diagnose() {
+  document.getElementById('diag-origin').textContent = location.origin + location.pathname;
+  const h = location.hash || '';
+  const hasToken = /access_token=/.test(h);
+  const err = (h.match(/error_description=([^&]+)/) || [])[1];
+  document.getElementById('diag-hash').textContent = hasToken
+    ? '有（说明链接回到了这里）'
+    : (err ? '报错：' + decodeURIComponent(err.replace(/\+/g, ' ')) : '没有（说明链接跳到了别的域名）');
+  let keys = [];
+  try { keys = Object.keys(localStorage).filter(k => k.indexOf('auth-token') !== -1 || k.indexOf('sb-') === 0); } catch (e) {}
+  document.getElementById('diag-store').textContent = keys.length ? '有（' + keys.length + ' 项）' : '没有';
+})();
+
+function row(name, state, detail) {
+  const div = document.createElement('div');
+  div.className = 'row ' + state;
+  div.innerHTML = `<span class="icon">${{ ok: '✓', bad: '✗', warn: '!', run: '…', pending: '·' }[state]}</span>
+    <span class="name">${name}${detail ? `<span class="detail">${String(detail).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</span>` : ''}</span>`;
+  list.appendChild(div);
+  return div;
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('脚本加载失败'));
+    document.head.appendChild(s);
+  });
+}
+
+async function run() {
+  list.innerHTML = '';
+  runBtn.disabled = true;
+  const p1 = row('加载 supabase-js', 'run');
+  try {
+    if (!window.supabase) await loadScript(CDN);
+    if (!window.supabase) throw new Error('未能加载 CDN 脚本');
+    p1.className = 'row ok'; p1.querySelector('.icon').textContent = '✓';
+  } catch (e) {
+    p1.className = 'row bad'; p1.querySelector('.icon').textContent = '✗';
+    p1.querySelector('.name').innerHTML = `加载 supabase-js<span class="detail">${e.message}（可能是网络或拦截插件）</span>`;
+    runBtn.disabled = false; return;
+  }
+
+  const p2 = row('创建客户端', 'run');
+  try {
+    client = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+    p2.className = 'row ok'; p2.querySelector('.icon').textContent = '✓';
+  } catch (e) {
+    p2.className = 'row bad'; p2.querySelector('.icon').textContent = '✗';
+    p2.querySelector('.name').innerHTML = `创建客户端<span class="detail">${e.message}</span>`;
+    runBtn.disabled = false; return;
+  }
+
+  const p3 = row('读取会话', 'run');
+  let session = null;
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    session = data.session;
+    if (session) {
+      p3.className = 'row ok'; p3.querySelector('.icon').textContent = '✓';
+      p3.querySelector('.name').innerHTML = `读取会话<span class="detail">已登录：${session.user.email}</span>`;
+    } else {
+      p3.className = 'row warn'; p3.querySelector('.icon').textContent = '!';
+      p3.querySelector('.name').innerHTML = `读取会话<span class="detail">未登录。先回 App 设置 → 同步 → 发送登录链接</span>`;
+    }
+  } catch (e) {
+    p3.className = 'row bad'; p3.querySelector('.icon').textContent = '✗';
+    p3.querySelector('.name').innerHTML = `读取会话<span class="detail">${e.message}</span>`;
+  }
+
+  const probes = [
+    ['ledgers', '账本表'],
+    ['cycles', '周期表'],
+    ['txs', '流水表'],
+    ['usage_daily', '使用统计表'],
+  ];
+  for (const [table, label] of probes) {
+    const p = row(`${label}（${table}）可访问`, 'run');
+    const { error } = await client.from(table).select('*').limit(1);
+    if (!error) {
+      p.className = 'row ok'; p.querySelector('.icon').textContent = '✓';
+      p.querySelector('.name').innerHTML = `${label}（${table}）可访问<span class="detail">RLS 生效时只会返回你自己的行，空结果也正常</span>`;
+    } else {
+      p.className = 'row bad'; p.querySelector('.icon').textContent = '✗';
+      p.querySelector('.name').innerHTML = `${label}（${table}）不可访问<span class="detail">${error.message}（code ${error.code || '?'}）</span>`;
+    }
+  }
+
+  if (session) {
+    const p = row('写入探测（插入后立即删除）', 'run');
+    const uid = session.user.id;
+    const probeId = 'selftest_' + Date.now();
+    const { error: e1 } = await client.from('txs').insert({
+      id: probeId, ledger_id: 'u_' + uid, owner: uid, cycle_id: null, env: 'food', kind: 'exp',
+      amount: 0.01, currency: 'HKD', rate: 1, base: 0.01, note: 'selftest',
+      occurred_at: new Date().toISOString(), deleted: false,
+    });
+    if (e1) {
+      p.className = 'row bad'; p.querySelector('.icon').textContent = '✗';
+      p.querySelector('.name').innerHTML = `写入探测失败<span class="detail">${e1.message}（code ${e1.code || '?'}）</span>`;
+    } else {
+      await client.from('txs').delete().eq('id', probeId);
+      p.className = 'row ok'; p.querySelector('.icon').textContent = '✓';
+      p.querySelector('.name').innerHTML = '写入探测通过<span class="detail">已插入并删除一条 0.01 的测试记录</span>';
+    }
+  }
+
+  runBtn.disabled = false;
+  runBtn.textContent = '再运行一次';
+}
+
+runBtn.onclick = run;
+</script>
+</body>
+</html>

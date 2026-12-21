@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Jar · 分装式生活费</title>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
+<meta name="color-scheme" content="light dark" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <div class="splash-inner">
+    <svg viewBox="0 0 512 512" class="splash-logo" aria-hidden="true">
+      <circle class="ring" cx="256" cy="256" r="134"/>
+      <circle class="core" cx="256" cy="256" r="30"/>
+    </svg>
+    <div class="splash-word">Jar</div>
+  </div>
+</div>
+<noscript><style>#splash{display:none}</style></noscript>
+<div id="app" aria-live="polite"></div>
+
+<!-- 记一笔 -->
+<div id="sheet" class="sheet" aria-hidden="true">
+  <div class="sheet-panel" role="dialog" aria-label="记一笔">
+    <div class="grabber"></div>
+    <div class="amount-row">
+      <span class="cur" id="sheet-cur">HK$</span>
+      <span class="amount" id="sheet-amount">0</span>
+    </div>
+    <div class="cur-pick" id="cur-pick"></div>
+    <div class="quick-amt" id="quick-amt"></div>
+    <p class="hint" id="sheet-hint">选择信封</p>
+
+    <div class="env-pick" id="env-pick"></div>
+
+    <input id="note" class="note" type="text" placeholder="备注（可不填）" maxlength="40" />
+
+    <div class="keypad" id="keypad"></div>
+    <button class="primary" id="save-tx" disabled>保存</button>
+    <button class="ghost" id="save-again" style="display:none">保存并再来一笔</button>
+    <button class="ghost danger" id="del-tx" style="display:none">删除这笔</button>
+  </div>
+</div>
+
+<nav id="tabbar" class="tabbar" aria-label="主导航">
+  <div class="tabbar-inner">
+    <button data-tab="home" class="active" aria-label="今日">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.6 12 3.5l9 7.1"/><path d="M5.6 9.6V20.5h12.8V9.6"/></svg>
+      <span>今日</span>
+    </button>
+    <button data-tab="txs" aria-label="流水">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12"/><circle cx="4" cy="6.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4" cy="17.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+      <span>流水</span>
+    </button>
+    <button data-tab="settings" aria-label="设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M18.5 7H20M4 17h2M11.5 17H20"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg>
+      <span>设置</span>
+    </button>
+  </div>
+</nav>
+
+<div id="toast" class="toast" role="status"></div>
+<script src="i18n.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
