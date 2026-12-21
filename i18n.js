@@ -11,6 +11,7 @@
   const EN = {
     // 导航
     '今日': 'Today', '流水': 'History', '设置': 'Settings', '语言': 'Language',
+    '文字大小': 'Text size', '标准': 'Standard', '大': 'Large', '特大': 'Extra large',
     '庆祝': 'Celebration', '彩带与音效': 'Confetti & sound',
     '开': 'On', '关': 'Off', '已开启': 'On', '已关闭': 'Off',
     // 首页

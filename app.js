@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v39';
+const BUILD = 'v40';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -69,6 +69,7 @@ function migrate(s) {
   const st = s.settings;
   st.appName = st.appName || 'Jar';
   st.lang = st.lang || (typeof I18n !== 'undefined' ? I18n.detect() : 'zh-Hans');
+  st.textScale = [1, 1.5, 2].indexOf(Number(st.textScale)) !== -1 ? Number(st.textScale) : 1;
   st.userId = st.userId || '';
   st.startDay = Number(st.startDay) || 5;
   st.income = Number(st.income) || 0;
@@ -381,6 +382,18 @@ let currentView = '';
 let lastAllow = null;
 let txFilter = 'all';
 
+function textScaleValue() {
+  const v = S && S.settings ? Number(S.settings.textScale) : 1;
+  return [1, 1.5, 2].indexOf(v) !== -1 ? v : 1;
+}
+function applyTextScale() {
+  const scale = textScaleValue();
+  const root = typeof document !== 'undefined' && document.documentElement;
+  if (!root) return;
+  if (root.style) root.style.fontSize = (scale * 100) + '%';
+  if (root.dataset) root.dataset.textScale = String(scale);
+}
+
 /* 默认信封在三种语言下的名字；自定义信封不动 */
 const DEFAULT_ENV_NAMES = {
   saving:  { 'zh-Hans': '存款',     'zh-Hant': '存款',     en: 'Savings' },
@@ -404,6 +417,7 @@ function localizeEnvNames(lang) {
 }
 
 function render(animate) {
+  applyTextScale();
   if (!S) return renderSetup();
   if (typeof I18n !== 'undefined') {
     I18n.set(S.settings.lang || 'zh-Hans');
@@ -721,6 +735,67 @@ const curPick = document.getElementById('cur-pick');
 const noteInput = document.getElementById('note');
 const saveBtn = document.getElementById('save-tx');
 
+const modalOpeners = new WeakMap();
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function activeSheetBox() {
+  const list = document.querySelectorAll('.sheet.open');
+  return list.length ? list[list.length - 1] : null;
+}
+function modalFocusables(box) {
+  return Array.from(box.querySelectorAll(FOCUSABLE)).filter(el => el.getClientRects().length > 0);
+}
+function syncModalBackground() {
+  const open = !!activeSheetBox();
+  [app, document.getElementById('tabbar')].forEach(el => {
+    if (!el) return;
+    if (open) { el.setAttribute('inert', ''); el.setAttribute('aria-hidden', 'true'); }
+    else {
+      if (el.removeAttribute) { el.removeAttribute('inert'); el.removeAttribute('aria-hidden'); }
+    }
+  });
+}
+function showDynamicSheet(box, initialSelector) {
+  modalOpeners.set(box, document.activeElement);
+  box.setAttribute('aria-hidden', 'false');
+  box.classList.add('open');
+  syncModalBackground();
+  const target = (initialSelector && box.querySelector(initialSelector)) || modalFocusables(box)[0];
+  if (target) target.focus({ preventScroll: true });
+  else {
+    const panel = box.querySelector('.sheet-panel');
+    if (panel) { panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
+  }
+}
+function closeDynamicSheet(box) {
+  if (!box || !box.classList.contains('open')) return;
+  box.classList.remove('open');
+  box.setAttribute('aria-hidden', 'true');
+  syncModalBackground();
+  const opener = modalOpeners.get(box);
+  setTimeout(() => {
+    if (box.parentNode) box.remove();
+    if (!activeSheetBox() && opener && opener.isConnected && opener.focus) opener.focus({ preventScroll: true });
+  }, 160);
+}
+function trapSheetFocus(e, box) {
+  const list = modalFocusables(box);
+  if (!list.length) {
+    e.preventDefault();
+    const panel = box.querySelector('.sheet-panel');
+    if (panel) { panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
+    return;
+  }
+  const first = list[0], last = list[list.length - 1], active = document.activeElement;
+  if (e.shiftKey && (active === first || !box.contains(active))) {
+    e.preventDefault();
+    last.focus({ preventScroll: true });
+  } else if (!e.shiftKey && (active === last || !box.contains(active))) {
+    e.preventDefault();
+    first.focus({ preventScroll: true });
+  }
+}
+
 function openSheet(tx) {
   if (tx) {
     draft = { id: tx.id, env: tx.env, raw: String(tx.amount), cur: tx.currency || SP() };
@@ -735,13 +810,15 @@ function openSheet(tx) {
   if (typeof I18n !== 'undefined' && S) { I18n.set(S.settings.lang); I18n.apply(document.body); }
   sheet.classList.add('open');
   sheet.setAttribute('aria-hidden', 'false');
+  syncModalBackground();
   const first = envPick.querySelector('button');
   if (first) first.focus({ preventScroll: true });
 }
 function closeSheet() {
   sheet.classList.remove('open');
   sheet.setAttribute('aria-hidden', 'true');
-  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  syncModalBackground();
+  if (lastFocus && lastFocus.isConnected && lastFocus.focus) lastFocus.focus({ preventScroll: true });
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 document.getElementById('sheet-cancel').onclick = closeSheet;
@@ -777,10 +854,11 @@ function openRateSheet() {
 
   const box = document.createElement('div');
   box.id = 'rate-sheet';
-  box.className = 'sheet open';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
   box.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="核对汇率">
     <div class="grabber"></div>
-    <h3 style="margin:0 0 4px;font-size:18px">核对汇率</h3>
+    <h3 style="margin:0 0 4px;font-size:1.125rem">核对汇率</h3>
     <p class="hint" style="text-align:left;margin:0 0 16px">我连不了外网查实时汇率。手机上看一眼，改这两个数就行；没变就点下面。</p>
     <div class="row"><label>1 人民币 =</label><span class="pair"><input id="rs-cny" data-rate="CNY" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.CNY / S.settings.rates[SP()])}" aria-label="汇率"><em>${CURS[SP()].name}</em></span></div>
     <div class="row"><label>1 美元 =</label><span class="pair"><input id="rs-usd" data-rate="USD" type="number" inputmode="decimal" step="0.0001" value="${round4(S.settings.rates.USD / S.settings.rates[SP()])}" aria-label="汇率"><em>${CURS[SP()].name}</em></span></div>
@@ -790,10 +868,7 @@ function openRateSheet() {
   </div>`;
   document.body.appendChild(box);
 
-  const close = () => {
-    box.classList.remove('open');
-    setTimeout(() => box.remove(), 160);
-  };
+  const close = () => closeDynamicSheet(box);
   box.addEventListener('click', e => { if (e.target === box) close(); });
 
   document.getElementById('rs-save').onclick = () => {
@@ -819,23 +894,30 @@ function openRateSheet() {
     });
   };
 
-  const first = document.getElementById('rs-cny');
-  if (first) first.focus({ preventScroll: true });
+  showDynamicSheet(box, '#rs-cny');
 }
 window.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  if (sheet.classList.contains('open')) closeSheet();
-  const rs = document.getElementById('rate-sheet');
-  if (rs) { rs.classList.remove('open'); setTimeout(() => rs.remove(), 160); }
+  const box = activeSheetBox();
+  if (!box) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (box === sheet) closeSheet(); else closeDynamicSheet(box);
+  } else if (e.key === 'Tab') {
+    trapSheetFocus(e, box);
+  }
 });
 
 function paintSheet() {
+  const prev = document.activeElement;
+  const keepCur = prev && prev.dataset ? prev.dataset.cur : undefined;
+  const keepEnv = prev && prev.dataset ? prev.dataset.env : undefined;
+  const keepQ = prev && prev.dataset ? prev.dataset.q : undefined;
   curPick.innerHTML = Object.keys(CURS).map(k =>
-    `<button data-cur="${k}" class="${draft.cur === k ? 'on' : ''}">${CURS[k].sym}</button>`).join('');
+    `<button data-cur="${k}" aria-pressed="${draft.cur === k}" class="${draft.cur === k ? 'on' : ''}">${CURS[k].sym}</button>`).join('');
   curPick.querySelectorAll('button').forEach(b => b.onclick = () => { draft.cur = b.dataset.cur; paintSheet(); });
 
   envPick.innerHTML = spends().map(e =>
-    `<button data-env="${e.id}" class="${draft.env === e.id ? 'on' : ''}">${escapeHtml(e.name)}</button>`).join('');
+    `<button data-env="${e.id}" aria-pressed="${draft.env === e.id}" class="${draft.env === e.id ? 'on' : ''}">${escapeHtml(e.name)}</button>`).join('');
   envPick.querySelectorAll('button').forEach(b => b.onclick = () => { draft.env = b.dataset.env; paintSheet(); });
 
   sheetCur.textContent = CURS[draft.cur].sym;
@@ -860,6 +942,16 @@ function paintSheet() {
       draft.raw = String(b.dataset.q);
       paintSheet();
     });
+  }
+  if (keepCur !== undefined || keepEnv !== undefined || keepQ !== undefined) {
+    const restore = (root, key, value) => {
+      if (value === undefined) return false;
+      const target = Array.from(root.querySelectorAll('button')).find(b => b.dataset[key] === value);
+      if (!target) return false;
+      target.focus({ preventScroll: true });
+      return true;
+    };
+    restore(curPick, 'cur', keepCur) || restore(envPick, 'env', keepEnv) || restore(quick, 'q', keepQ);
   }
 
   const cy = currentCycle(), sum = summary(cy);
@@ -1138,6 +1230,7 @@ function renderSetup() {
         settings: {
           appName: tmp.appName, userId: tmp.userId,
           lang: (typeof I18n !== 'undefined' ? I18n.lang : 'zh-Hans'),
+          textScale: 1,
           mode: tmp.mode,
           startDay: tmp.startDay, income: tmp.income,
           incomeCurrency: tmp.incomeCurrency, spendCurrency: tmp.spendCurrency,
@@ -1479,10 +1572,11 @@ function openRecConfirm() {
 
   const box = document.createElement('div');
   box.id = 'rec-sheet';
-  box.className = 'sheet open';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
   box.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="固定支出">
     <div class="grabber"></div>
-    <h3 style="margin:0 0 4px;font-size:18px">本期固定支出</h3>
+    <h3 style="margin:0 0 4px;font-size:1.125rem">本期固定支出</h3>
     <p class="hint" style="text-align:left;margin:0 0 12px">点一下取消勾选，确认后会按设定日期记进账里。</p>
     <div class="rec-list" id="rec-list"></div>
     <button class="primary" id="rec-ok" style="margin-top:8px">确认入账</button>
@@ -1490,15 +1584,17 @@ function openRecConfirm() {
   </div>`;
   document.body.appendChild(box);
 
-  const close = () => { box.classList.remove('open'); setTimeout(() => box.remove(), 160); };
+  const close = () => closeDynamicSheet(box);
   box.addEventListener('click', e => { if (e.target === box) close(); });
   document.getElementById('rec-cancel').onclick = close;
 
   const paint = () => {
+    const prev = document.activeElement;
+    const keepId = prev && prev.dataset ? prev.dataset.r : undefined;
     document.getElementById('rec-list').innerHTML = due.map(r => {
       const env = envs().find(e => e.id === r.env);
       const on = selected.has(r.id);
-      return `<button class="rec-item ${on ? 'on' : ''}" data-r="${r.id}">
+      return `<button class="rec-item ${on ? 'on' : ''}" data-r="${r.id}" aria-pressed="${on}">
         <span class="rec-check">${on ? '✓' : ''}</span>
         <span class="rec-main">
           <span class="rec-name">${escapeHtml(r.name)}</span>
@@ -1514,6 +1610,10 @@ function openRecConfirm() {
         paint();
       };
     });
+    if (keepId !== undefined) {
+      const again = Array.from(document.querySelectorAll('#rec-list [data-r]')).find(b => b.dataset.r === keepId);
+      if (again) again.focus({ preventScroll: true });
+    }
     const ok = document.getElementById('rec-ok');
     ok.disabled = selected.size === 0;
     ok.textContent = `确认入账（${selected.size}）`;
@@ -1525,6 +1625,7 @@ function openRecConfirm() {
     close();
     confirmRecurring(ids);
   };
+  showDynamicSheet(box, '[data-r]');
 }
 
 function openRecEditor(rec) {
@@ -1536,10 +1637,11 @@ function openRecEditor(rec) {
 
   const box = document.createElement('div');
   box.id = 'rec-edit';
-  box.className = 'sheet open';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
   box.innerHTML = `<div class="sheet-panel" role="dialog" aria-modal="true" aria-label="固定支出">
     <div class="grabber"></div>
-    <h3 style="margin:0 0 12px;font-size:18px">${isNew ? '添加固定支出' : '编辑固定支出'}</h3>
+    <h3 style="margin:0 0 12px;font-size:1.125rem">${isNew ? '添加固定支出' : '编辑固定支出'}</h3>
     <div class="row"><label>名称</label><input id="rc-name" type="text" maxlength="12" value="${escapeHtml(r.name)}" placeholder="AI 订阅" aria-label="名称"></div>
     <div class="row"><label>金额</label><input id="rc-amount" type="number" inputmode="decimal" min="0" step="1" value="${r.amount || ''}" aria-label="金额"></div>
     <div class="row"><label>信封</label>
@@ -1555,7 +1657,7 @@ function openRecEditor(rec) {
   </div>`;
   document.body.appendChild(box);
 
-  const close = () => { box.classList.remove('open'); setTimeout(() => box.remove(), 160); };
+  const close = () => closeDynamicSheet(box);
   box.addEventListener('click', e => { if (e.target === box) close(); });
   document.getElementById('rc-cancel').onclick = close;
 
@@ -1582,6 +1684,7 @@ function openRecEditor(rec) {
       save(); close(); render(false); toast('已删除');
     };
   }
+  showDynamicSheet(box, '#rc-name');
 }
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -1702,6 +1805,14 @@ function renderSettings() {
       </div>
     </div>
 
+    <div class="section-title">文字大小</div>
+    <div class="card">
+      <div class="seg" id="text-scale-seg" role="group" aria-label="文字大小">
+        ${[[1, '标准'], [1.5, '大'], [2, '特大']].map(([v, label]) =>
+          `<button type="button" data-text-scale="${v}" class="${textScaleValue() === v ? 'on' : ''}" aria-pressed="${textScaleValue() === v}">${label}</button>`).join('')}
+      </div>
+    </div>
+
     <div class="section-title">庆祝</div>
     <div class="card">
       <div class="row"><label>彩带与音效</label>
@@ -1795,7 +1906,7 @@ function renderSettings() {
       </div>
     </div>
     <div class="card-foot"><span>上次获取</span><b>${escapeHtml(rateMetaText())}</b></div>
-    ${st.rateError ? `<div class="card-foot"><span>上次失败</span><b class="bad" style="font-size:11px;max-width:60%;text-align:right">${escapeHtml(st.rateError)}</b></div>` : ''}
+    ${st.rateError ? `<div class="card-foot"><span>上次失败</span><b class="bad" style="font-size:0.6875rem;max-width:60%;text-align:right">${escapeHtml(st.rateError)}</b></div>` : ''}
     <p class="footnote">公开免费接口（open.er-api.com，备用 jsDelivr），不需要 key，不上传你的数据。取不到就沿用上次；每 ${RATE_CHECK_DAYS} 天提醒核对一次。</p>
     <button class="ghost" id="fetch-rate">立即获取最新汇率</button>
 
@@ -1903,6 +2014,15 @@ function renderSettings() {
   el('appname').onchange = e => { st.appName = e.target.value.trim() || 'Jar'; save(); };
   document.querySelectorAll('#lang-seg button').forEach(b => {
     b.onclick = () => { st.lang = b.dataset.lang; save(); render(true); };
+  });
+  document.querySelectorAll('#text-scale-seg button').forEach(b => {
+    b.onclick = () => {
+      st.textScale = Number(b.dataset.textScale);
+      save();
+      render(true);
+      const active = document.querySelector(`#text-scale-seg [data-text-scale="${st.textScale}"]`);
+      if (active) active.focus({ preventScroll: true });
+    };
   });
   document.querySelectorAll('#mode-seg button').forEach(b => {
     b.onclick = () => {
