@@ -297,6 +297,33 @@ input,select{font:inherit}
 }
 .fab:active{transform:translateX(-50%) scale(.96)}
 
+/* ---------- 截图记账 ---------- */
+.scan-open{flex:0 0 auto;padding-left:12px;padding-right:12px}
+.scan-head{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 0 8px}
+.scan-cancel{flex:0 0 auto;min-width:44px;min-height:44px;padding:0 8px 0 0;display:inline-flex;align-items:center;
+  color:var(--tint-text);font-size:1.0625rem;font-weight:600}
+.scan-title{flex:1;min-width:0;margin:0;text-align:center;font-size:1.125rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.scan-status{margin:0 0 12px;text-align:center;color:var(--label);font-size:1.0625rem;line-height:1.45}
+.scan-progress{width:100%;height:10px;accent-color:var(--tint);margin:0 0 12px}
+.scan-summary{margin:0 0 8px}
+.scan-summary p{margin:0 0 5px;font-size:0.8125rem;line-height:1.45;color:var(--label-2);overflow-wrap:anywhere}
+.scan-summary p:first-child{color:var(--label);font-weight:600;font-size:0.9375rem}
+.scan-card{background:var(--surface);border-radius:12px;padding:10px 14px 12px;margin:10px 0;box-shadow:var(--shadow)}
+.scan-include{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}
+.scan-include input{width:24px;height:24px;margin:0;accent-color:var(--tint)}
+.scan-field{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.scan-field>span{font-size:0.8125rem;color:var(--label-2)}
+.scan-field input,.scan-field select{width:100%;min-height:44px;background:var(--fill);border:0;border-radius:10px;
+  padding:9px 12px;color:var(--label);font-size:1.0625rem;color-scheme:light dark}
+.scan-field input:focus,.scan-field select:focus{outline:2px solid var(--tint-text);outline-offset:2px}
+.scan-note{margin:6px 0 0;font-size:0.8125rem;line-height:1.4;color:var(--label-2);overflow-wrap:anywhere}
+.scan-note-warn{color:var(--tint-text);font-weight:600}
+.scan-actions{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(4px + env(safe-area-inset-bottom));
+  margin-top:6px;display:flex;flex-direction:column;gap:8px}
+.scan-problem{padding:12px 0}
+.scan-problem h3{margin:0 0 8px;font-size:1.0625rem;line-height:1.35}
+.scan-problem p{margin:0 0 14px;color:var(--label-2);font-size:0.9375rem;line-height:1.5}
+
 /* ---------- 记账弹层 ---------- */
 .sheet{position:fixed;inset:0;z-index:55;display:flex;align-items:flex-end;justify-content:center;
   background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .2s ease}

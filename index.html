@@ -7,9 +7,12 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
 <meta name="color-scheme" content="light dark" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Jar" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
 <link rel="stylesheet" href="app.css" />
 </head>
 <body>
@@ -67,8 +70,10 @@
 </nav>
 
 <div id="toast" class="toast" role="status"></div>
+<input type="file" id="scan-file" accept="image/*" multiple hidden>
 <script src="i18n.js"></script>
 <script src="sync.js"></script>
+<script src="scan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

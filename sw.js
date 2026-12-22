@@ -1,5 +1,6 @@
-const CACHE = 'jar-v41';
-const CORE = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'sync.js', 'manifest.webmanifest', 'icon.svg', 'admin.html', 'selftest.html'];
+const CACHE = 'jar-v42';
+const CORE = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'sync.js', 'scan.js', 'manifest.webmanifest',
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'admin.html', 'selftest.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -19,6 +20,14 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  /* OCR 引擎和语言包体积大，点击「截图记账」时才下载；首次成功后由运行时缓存留住，供离线再识别。 */
+  if (url.origin === self.location.origin && url.pathname.indexOf('/vendor/') !== -1) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+      return res;
+    })));
+    return;
+  }
   const fresh = req.mode === 'navigate'
     || url.pathname.endsWith('/')
     || /\.(html|js|css|webmanifest)$/i.test(url.pathname);

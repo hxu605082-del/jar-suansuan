@@ -238,6 +238,31 @@
     '到账方式已更新': 'Arrival mode updated',
     '吃饭': 'Food', '买菜日用': 'Groceries', '交通订阅': 'Transport',
     '吃飯': 'Food', '買菜日用': 'Groceries', '交通訂閱': 'Transport',
+    // 截图记账
+    '截图记账': 'Screenshots', '准备识别…': 'Preparing…',
+    '图片只在本机识别，不会上传；识别后还需要你点确认才会入账。':
+      'Images are read on this device only and are never uploaded. Nothing is added until you confirm.',
+    '正在加载中文识别模型…': 'Loading the Chinese recognition model…',
+    '识别没有完成': 'Recognition did not finish',
+    '识别模块没有加载': 'Recognition module did not load',
+    '请检查网络后重试，或者手动记一笔。': 'Check your connection and try again, or add an entry manually.',
+    '没有识别到完整的付款': 'No complete payments found',
+    '请换一张清晰的微信支付截图，或者手动记一笔。':
+      'Try a clearer WeChat Pay screenshot, or add an entry manually.',
+    '重新选择': 'Choose again', '入账所选': 'Add selected', '计入': 'Include',
+    '金额（人民币）': 'Amount (CNY)', '商户 / 备注': 'Merchant / note', '时间': 'Time',
+    '微信支付': 'WeChat Pay', '金额要大于 0': 'Amount must be greater than 0',
+    '引擎加载失败': 'Recognition engine failed to load', '图片读取失败': 'Could not read that image',
+    '请选择信封': 'Choose an envelope', '时间格式不对': 'Invalid date and time',
+    '还没有勾选要入账的截图': 'No screenshots are selected to add',
+    '截图没带这笔的时间，先按现在，可改。':
+      'The screenshot had no time for this payment. It is set to now; you can change it.',
+    '本批有同额退款，可能已退回；先未勾选，请确认。':
+      'This batch has a refund for the same amount. It is unchecked in case it was refunded — please confirm.',
+    '可能已记过：已先取消勾选。': 'Possibly already recorded: unchecked for now.',
+    '这笔金额识别把握较低，请核对。': 'The amount was read with low confidence — please check it.',
+    '本批有退款通知：如果原付款也在截图里，请取消勾选那一笔。':
+      'This batch has refund notices. If the original payment is also in the screenshots, uncheck it.',
   };
 
   const RULES_EN = [
@@ -281,6 +306,14 @@
     [/^9 月 (\d+) 日$/, 'Sep $1'], [/^10 月 (\d+) 日$/, 'Oct $1'],
     [/^11 月 (\d+) 日$/, 'Nov $1'], [/^12 月 (\d+) 日$/, 'Dec $1'],
     [/^(\d+) 天前$/, '$1 days ago'],
+    [/^正在识别第 (\d+) \/ (\d+) 张…$/, 'Reading image $1 of $2…'],
+    [/^正在准备第 (\d+) \/ (\d+) 张截图…$/, 'Preparing image $1 of $2…'],
+    [/^识别到 (\d+) 笔付款，共 (.+)。$/, 'Found $1 payments, totaling $2.'],
+    [/^已忽略：(\d+) 条提现通知、(\d+) 条退款通知。$/, 'Ignored: $1 withdrawal notices and $2 refund notices.'],
+    [/^有 (\d+) 笔付款通知被截断或金额没读清，未列入。$/, '$1 payment notices were cut off or unreadable and are not included.'],
+    [/^其中 (\d+) 笔金额把握较低，请重点核对。$/, '$1 amounts were read with low confidence — please check them.'],
+    [/^已合并 (\d+) 条重复通知。$/, 'Merged $1 duplicate notices.'],
+    [/^已从截图记了 (\d+) 笔$/, 'Added $1 entries from screenshots'],
     [/^你好，(.+)$/, 'Hi, $1'],
     [/^(\d+) 月 (\d+) 日$/, '$1/$2'],
   ];

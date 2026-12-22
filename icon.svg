@@ -1,6 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="余">
-  <rect width="512" height="512" rx="112" fill="#14171C"/>
-  <circle cx="256" cy="256" r="134" fill="none" stroke="#F26B21" stroke-width="44"
-          stroke-linecap="round" stroke-dasharray="660 182" transform="rotate(-96 256 256)"/>
-  <circle cx="256" cy="256" r="30" fill="#EDEAE4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="余">
+  <defs>
+    <radialGradient id="bg" cx="42%" cy="32%" r="86%">
+      <stop offset="0" stop-color="#24272E"/>
+      <stop offset=".52" stop-color="#181B21"/>
+      <stop offset="1" stop-color="#0E1014"/>
+    </radialGradient>
+    <radialGradient id="well" cx="50%" cy="42%" r="64%">
+      <stop offset="0" stop-color="#1D2027"/>
+      <stop offset=".72" stop-color="#15181D"/>
+      <stop offset="1" stop-color="#111318"/>
+    </radialGradient>
+    <linearGradient id="arc" x1=".25" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#FF9B51"/>
+      <stop offset=".42" stop-color="#F97829"/>
+      <stop offset="1" stop-color="#E55818"/>
+    </linearGradient>
+    <radialGradient id="bead" cx="38%" cy="32%" r="78%">
+      <stop offset="0" stop-color="#FFFCF4"/>
+      <stop offset=".58" stop-color="#F5EEDF"/>
+      <stop offset="1" stop-color="#DCCDB7"/>
+    </radialGradient>
+    <filter id="blurL" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <filter id="blurS" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" filter="url(#grain)" opacity=".035" style="mix-blend-mode:soft-light"/>
+  <circle cx="512" cy="528" r="323" fill="#000" opacity=".5" filter="url(#blurL)"/>
+  <circle cx="512" cy="512" r="268" fill="url(#well)"/>
+  <circle cx="512" cy="512" r="267" fill="none" stroke="#FFFFFF" stroke-opacity=".028" stroke-width="2"/>
+  <path d="M805.91 434.34 A304 304 0 1 1 589.66 218.09" fill="none" stroke="#000" stroke-opacity=".45"
+        stroke-width="82" stroke-linecap="round" transform="translate(0 16)" filter="url(#blurS)"/>
+  <path d="M805.91 434.34 A304 304 0 1 1 589.66 218.09" fill="none" stroke="url(#arc)"
+        stroke-width="76" stroke-linecap="round"/>
+  <circle cx="512" cy="526" r="78" fill="#000" opacity=".42" filter="url(#blurS)"/>
+  <circle cx="512" cy="512" r="75" fill="url(#bead)"/>
+  <ellipse cx="488" cy="486" rx="25" ry="18" fill="#FFFFFF" opacity=".22" filter="url(#blurS)"/>
 </svg>

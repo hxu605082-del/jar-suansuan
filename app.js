@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v41';
+const BUILD = 'v42';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -489,6 +489,7 @@ function viewTop() {
       <div class="brand">${escapeHtml(S.settings.appName)}</div>
       <div class="greet">你好，${escapeHtml(name)}</div>
     </div>
+    <button type="button" class="chip scan-open" id="scan-open" aria-label="截图记账">截图记账</button>
   </div>`;
 }
 
@@ -721,6 +722,7 @@ function bindHome(cy) {
   const g = document.getElementById('check-rates');
   if (g) g.onclick = openRateSheet;
   document.getElementById('open-sheet').onclick = () => openSheet();
+  bindScanEntry();
   const ro = document.getElementById('rec-open');
   if (ro) ro.onclick = openRecConfirm;
   const rv = document.getElementById('open-review');
@@ -813,6 +815,7 @@ function showDynamicSheet(box, initialSelector) {
 }
 function closeDynamicSheet(box) {
   if (!box || !box.classList.contains('open')) return;
+  if (typeof box.__onClose === 'function') { try { box.__onClose(); } catch (e) {} }
   box.classList.remove('open');
   box.setAttribute('aria-hidden', 'true');
   syncModalBackground();
@@ -1019,6 +1022,305 @@ function paintSheet() {
   const conv = draft.cur !== SP() ? `（≈ ${M(base)}）· ` : '';
   sheetHint.textContent = `${conv}${draft.id ? '改完之后' : '这笔之后'}，${env.name}剩 ${M(leftBase)}`;
   localizeSubtree(sheet);
+}
+
+/* ---------------- 截图记账（本机 OCR → 核对 → 入账） ---------------- */
+let tesseractLoader = null;
+let activeScanWorker = null;
+let scanRun = 0;
+
+function bindScanEntry() {
+  const b = document.getElementById('scan-open');
+  if (b) b.onclick = chooseScanFiles;
+}
+function chooseScanFiles() {
+  if (document.querySelector('#scan-sheet.open')) return;
+  const f = document.getElementById('scan-file');
+  if (!f) return;
+  f.value = '';
+  f.click();
+}
+function loadTesseractScript() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractLoader) {
+    tesseractLoader = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/tesseract/tesseract.min.js';
+      s.onload = () => resolve(window.Tesseract);
+      s.onerror = () => { tesseractLoader = null; s.remove(); reject(new Error('引擎加载失败')); };
+      document.head.appendChild(s);
+    });
+  }
+  return tesseractLoader;
+}
+function setScanStatus(box, msg, value) {
+  const s = box.querySelector('#scan-status');
+  const p = box.querySelector('#scan-progress');
+  if (s) s.textContent = msg;
+  if (p) p.value = Math.max(0, Math.min(1, Number(value) || 0));
+}
+function loadScanImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
+    img.src = url;
+  });
+}
+async function prepareScanImage(file) {
+  const img = await loadScanImage(file);
+  const scale = Math.min(1, 1600 / img.naturalWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  let sum = 0, n = 0;
+  for (let p = 0; p < d.length; p += 4 * 23) { sum += d[p] * 0.299 + d[p + 1] * 0.587 + d[p + 2] * 0.114; n++; }
+  const invert = sum / Math.max(1, n) < 128;
+  for (let p = 0; p < d.length; p += 4) {
+    let v = d[p] * 0.299 + d[p + 1] * 0.587 + d[p + 2] * 0.114;
+    if (invert) v = 255 - v;
+    v = v < 190 ? 0 : 255;
+    d[p] = d[p + 1] = d[p + 2] = v;
+    d[p + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}
+function flattenOcrLines(data) {
+  const out = [];
+  (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => out.push({
+    text: l.text || '', x: l.bbox.x0, y: l.bbox.y0, confidence: l.confidence || 0,
+  }))));
+  return out;
+}
+function createScanBox() {
+  const old = document.getElementById('scan-sheet');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  const run = ++scanRun;
+  box.id = 'scan-sheet';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<div class="sheet-panel scan-panel" role="dialog" aria-modal="true" aria-label="截图记账">
+    <div class="grabber"></div>
+    <div class="scan-head">
+      <button type="button" class="scan-cancel" id="scan-cancel">取消</button>
+      <h2 class="scan-title">截图记账</h2>
+    </div>
+    <div class="scan-body" id="scan-body">
+      <p class="scan-status" id="scan-status" role="status" aria-live="polite">准备识别…</p>
+      <progress class="scan-progress" id="scan-progress" max="1" value="0"></progress>
+      <p class="footnote">图片只在本机识别，不会上传；识别后还需要你点确认才会入账。</p>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+  box.__onClose = () => {
+    scanRun++;
+    const w = activeScanWorker;
+    activeScanWorker = null;
+    if (w) { try { const p = w.terminate(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  };
+  box.querySelector('#scan-cancel').onclick = () => closeDynamicSheet(box);
+  showDynamicSheet(box, '#scan-cancel');
+  return { box, run };
+}
+function scanDefaultEnv(note) {
+  const list = spends();
+  if (!list.length) return '';
+  const text = String(note || '');
+  const rules = [
+    [/打车|滴滴|高德|地铁|公交|交通|车费|铁路|机票|加油/, 'transit'],
+    [/饭|餐|咖啡|奶茶|外卖|食品|瑞幸|星巴克|麦当劳|肯德基|食堂/, 'food'],
+    [/超市|便利店|买菜|菜场|日用|盒马|山姆|7-11|全家|罗森/, 'grocery'],
+  ];
+  for (const [re, id] of rules) {
+    if (re.test(text) && list.some(e => e.id === id)) return id;
+  }
+  const counts = {};
+  S.txs.forEach(t => { if (t.type === 'exp' && list.some(e => e.id === t.env)) counts[t.env] = (counts[t.env] || 0) + 1; });
+  let best = list[0].id, bestN = -1;
+  list.forEach(e => { const n = counts[e.id] || 0; if (n > bestN) { bestN = n; best = e.id; } });
+  return best;
+}
+function scanDateTimeValue(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function bindScanRetry(box) {
+  const retry = box.querySelector('#scan-retry');
+  if (retry) retry.onclick = () => { closeDynamicSheet(box); chooseScanFiles(); };
+}
+function showScanProblem(box, message) {
+  const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
+  const body = box.querySelector('#scan-body');
+  body.innerHTML = `<div class="scan-problem"><h3>${T('识别没有完成')}</h3><p>${escapeHtml(message)}</p>
+    <button type="button" class="ghost" id="scan-retry">${T('重新选择')}</button></div>`;
+  bindScanRetry(box);
+}
+function updateScanSaveLabel(box) {
+  const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
+  const n = Array.from(box.querySelectorAll('[data-scan-use]')).filter(c => c.checked).length;
+  const btn = box.querySelector('#scan-save');
+  if (btn) { btn.textContent = `${T('入账所选')} (${n})`; btn.disabled = n === 0; }
+}
+function buildScanReview(box, results) {
+  const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
+  const now = new Date();
+  const refundSet = new Set();
+  let withdrawals = 0, refunds = 0, incomplete = 0, merged = 0;
+  results.forEach(r => {
+    withdrawals += r.ignored.withdrawals || 0;
+    refunds += r.ignored.refunds || 0;
+    incomplete += r.incomplete || 0;
+    merged += r.duplicatesMerged || 0;
+    (r.refundAmounts || []).forEach(a => refundSet.add(Math.round(a * 100)));
+  });
+  const candidates = [];
+  const seen = new Set();
+  results.forEach(r => r.candidates.forEach(c => {
+    if (c.timeKnown) {
+      const k = Math.round(c.amount * 100) + '|' + Math.floor(c.at.getTime() / 60000);
+      if (seen.has(k)) { merged++; return; }
+      seen.add(k);
+    }
+    candidates.push({ ...c });
+  }));
+  const drafts = candidates.map(c => {
+    const at = c.timeKnown ? new Date(c.at) : new Date(now);
+    const same = S.txs.some(t => t.type === 'exp' && (t.currency || SP()) === 'CNY'
+      && Math.abs(Number(t.amount) - c.amount) < 0.005
+      && Math.abs(new Date(t.at).getTime() - at.getTime()) < (c.timeKnown ? 90000 : 86400000));
+    const refundMatch = refundSet.has(Math.round(c.amount * 100));
+    return { ...c, at, timeKnown: c.timeKnown, note: c.note === '微信支付' ? T('微信支付') : c.note,
+      env: scanDefaultEnv(c.note), duplicate: same, refundMatch, use: !same && !refundMatch };
+  });
+  const body = box.querySelector('#scan-body');
+  if (!drafts.length) {
+    body.innerHTML = `<div class="scan-problem"><h3>${T('没有识别到完整的付款')}</h3>
+      <p>${T('请换一张清晰的微信支付截图，或者手动记一笔。')}</p>
+      ${withdrawals + refunds ? `<p class="scan-ignored">${I18n.probe(`已忽略：${withdrawals} 条提现通知、${refunds} 条退款通知。`)}</p>` : ''}
+      <button type="button" class="ghost" id="scan-retry">${T('重新选择')}</button></div>`;
+    localizeSubtree(box);
+    bindScanRetry(box);
+    return;
+  }
+  const total = drafts.reduce((s, d) => s + d.amount, 0);
+  const low = drafts.filter(d => d.lowConfidence).length;
+  const totalText = fmt(total, 'CNY');
+  let head = [`识别到 ${drafts.length} 笔付款，共 ${totalText}。`];
+  if (withdrawals || refunds) head.push(`已忽略：${withdrawals} 条提现通知、${refunds} 条退款通知。`);
+  if (refunds) head.push('本批有退款通知：如果原付款也在截图里，请取消勾选那一笔。');
+  if (incomplete) head.push(`有 ${incomplete} 笔付款通知被截断或金额没读清，未列入。`);
+  if (low) head.push(`其中 ${low} 笔金额把握较低，请重点核对。`);
+  if (merged) head.push(`已合并 ${merged} 条重复通知。`);
+  const envOpts = spends().map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('');
+  const cards = drafts.map((d, i) => `<div class="scan-card" data-scan-card="${i}">
+    <label class="scan-include"><input type="checkbox" id="scan-use-${i}" data-scan-use ${d.use ? 'checked' : ''}><span>计入</span></label>
+    <label class="scan-field"><span>金额（人民币）</span><input type="number" inputmode="decimal" step="0.01" min="0.01" data-scan-amount value="${d.amount.toFixed(2)}"></label>
+    <label class="scan-field"><span>商户 / 备注</span><input type="text" maxlength="40" data-scan-note value="${escapeHtml(d.note)}"></label>
+    <label class="scan-field"><span>时间</span><input type="datetime-local" data-scan-at value="${scanDateTimeValue(d.at)}"></label>
+    <label class="scan-field"><span>信封</span><select data-scan-env>${envOpts}</select></label>
+    ${!d.timeKnown ? '<p class="scan-note">截图没带这笔的时间，先按现在，可改。</p>' : ''}
+    ${d.refundMatch ? '<p class="scan-note scan-note-warn">本批有同额退款，可能已退回；先未勾选，请确认。</p>' : ''}
+    ${d.duplicate ? '<p class="scan-note">可能已记过：已先取消勾选。</p>' : ''}
+    ${d.lowConfidence ? '<p class="scan-note">这笔金额识别把握较低，请核对。</p>' : ''}
+  </div>`).join('');
+  body.innerHTML = `<div class="scan-summary">${head.map(x => `<p>${escapeHtml(x)}</p>`).join('')}</div>
+    <div class="scan-list">${cards}</div>
+    <div class="scan-actions">
+      <button type="button" class="primary" id="scan-save" disabled></button>
+      <button type="button" class="ghost" id="scan-retry">重新选择</button>
+    </div>`;
+  Array.from(body.querySelectorAll('[data-scan-card]')).forEach((card, i) => {
+    const sel = card.querySelector('[data-scan-env]');
+    if (sel) sel.value = drafts[i].env;
+  });
+  localizeSubtree(box);
+  updateScanSaveLabel(box);
+  body.querySelectorAll('[data-scan-use]').forEach(c => c.addEventListener('change', () => updateScanSaveLabel(box)));
+  const save = box.querySelector('#scan-save');
+  if (save) save.onclick = () => saveScanDrafts(box);
+  bindScanRetry(box);
+  const first = box.querySelector('[data-scan-use]');
+  if (first) first.focus({ preventScroll: true });
+}
+function saveScanDrafts(box) {
+  const cards = Array.from(box.querySelectorAll('[data-scan-card]'));
+  const rows = [];
+  for (const card of cards) {
+    if (!card.querySelector('[data-scan-use]').checked) continue;
+    const amountEl = card.querySelector('[data-scan-amount]');
+    const envEl = card.querySelector('[data-scan-env]');
+    const atEl = card.querySelector('[data-scan-at]');
+    const noteEl = card.querySelector('[data-scan-note]');
+    const amount = round2(Number(amountEl.value));
+    if (!(isFinite(amount) && amount > 0)) { toast(I18n.probe('金额要大于 0')); amountEl.focus(); return; }
+    const env = envEl.value;
+    if (!spends().some(e => e.id === env)) { toast(I18n.probe('请选择信封')); envEl.focus(); return; }
+    const at = atEl.value ? new Date(atEl.value) : new Date();
+    if (isNaN(at.getTime())) { toast(I18n.probe('时间格式不对')); atEl.focus(); return; }
+    const cy = cycleOf(at.toISOString());
+    rows.push({
+      id: uid(), cycle: cy.id, env, type: 'exp', amount, currency: 'CNY',
+      rate: rateOf('CNY'), base: toBase(amount, 'CNY'), note: (noteEl.value || '').trim(), at: at.toISOString(),
+    });
+  }
+  if (!rows.length) { toast(I18n.probe('还没有勾选要入账的截图')); return; }
+  const snapshot = JSON.stringify(S);
+  S.txs.push(...rows);
+  if (!save()) { S = JSON.parse(snapshot); return; }
+  closeDynamicSheet(box);
+  render(false);
+  toast(I18n.probe(`已从截图记了 ${rows.length} 笔`));
+}
+async function startScreenshotScan(files) {
+  files = Array.from(files || []);
+  if (!files.length) return;
+  const { box, run } = createScanBox();
+  let idx = 0;
+  try {
+    if (typeof window.JarScan === 'undefined') throw new Error('识别模块没有加载');
+    const T = await loadTesseractScript();
+    if (run !== scanRun) return;
+    const base = new URL('vendor/tesseract/', location.href).href;
+    const w = await T.createWorker('chi_sim+eng', 1, {
+      workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/',
+      workerBlobURL: false,
+      logger: m => {
+        if (run !== scanRun) return;
+        const pct = Number(m.progress) || 0;
+        if (m.status === 'recognizing text') setScanStatus(box, I18n.probe(`正在识别第 ${idx + 1} / ${files.length} 张…`), pct);
+        else if (/language|initializ|loading/i.test(m.status || '')) setScanStatus(box, I18n.t('正在加载中文识别模型…'), pct);
+      },
+    });
+    if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
+    activeScanWorker = w;
+    const results = [];
+    for (idx = 0; idx < files.length; idx++) {
+      setScanStatus(box, I18n.probe(`正在准备第 ${idx + 1} / ${files.length} 张截图…`), 0);
+      const canvas = await prepareScanImage(files[idx]);
+      if (run !== scanRun) return;
+      const res = await w.recognize(canvas, {}, { blocks: true, text: true });
+      if (run !== scanRun) return;
+      results.push(window.JarScan.parseWechatLines(flattenOcrLines(res.data), new Date()));
+    }
+    if (run !== scanRun || !box.isConnected) return;
+    activeScanWorker = null;
+    try { await w.terminate(); } catch (e) {}
+    buildScanReview(box, results);
+  } catch (err) {
+    if (run !== scanRun) return;
+    showScanProblem(box, I18n.probe('请检查网络后重试，或者手动记一笔。'));
+  } finally {
+    if (activeScanWorker && run === scanRun) {
+      const w = activeScanWorker; activeScanWorker = null;
+      try { w.terminate(); } catch (e) {}
+    }
+  }
 }
 
 const keypad = document.getElementById('keypad');
@@ -1343,6 +1645,7 @@ function renderTxs() {
       <div class="brand">流水</div>
       <div class="greet">本期已用 ${M(sum.spentTotal)}</div>
     </div>
+    <button type="button" class="chip scan-open" id="scan-open" aria-label="截图记账">截图记账</button>
   </div>`;
 
   if (!days.length) {
@@ -1350,6 +1653,7 @@ function renderTxs() {
       <div class="empty">还没有记录。<br>点下面的按钮记第一笔。</div>
       <button class="fab" id="open-sheet">＋ 记一笔</button>`;
     document.getElementById('open-sheet').onclick = () => openSheet();
+    bindScanEntry();
     return;
   }
 
@@ -1392,6 +1696,7 @@ function renderTxs() {
     <div class="empty" id="tx-none" style="display:none">没有匹配的记录</div>
     <button class="fab" id="open-sheet">＋ 记一笔</button>`;
   document.getElementById('open-sheet').onclick = () => openSheet();
+  bindScanEntry();
 
   const qEl = document.getElementById('tx-q');
   const chipsEl = document.getElementById('tx-chips');
@@ -2599,6 +2904,14 @@ if (tabbarEl) {
     window.scrollTo(0, 0);
     render(false);
   });
+}
+const scanFileEl = document.getElementById('scan-file');
+if (scanFileEl) {
+  scanFileEl.onchange = () => {
+    const files = Array.from(scanFileEl.files || []);
+    scanFileEl.value = '';
+    if (files.length) startScreenshotScan(files);
+  };
 }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
