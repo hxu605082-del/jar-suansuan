@@ -249,7 +249,7 @@
     '没有识别到完整的付款': 'No complete payments found',
     '请换一张清晰的微信支付截图，或者手动记一笔。':
       'Try a clearer WeChat Pay screenshot, or add an entry manually.',
-    '重新选择': 'Choose again', '入账所选': 'Add selected', '计入': 'Include',
+    '重新选择': 'Choose again', '重试': 'Retry', '入账所选': 'Add selected', '计入': 'Include',
     '金额（人民币）': 'Amount (CNY)', '商户 / 备注': 'Merchant / note', '时间': 'Time',
     '微信支付': 'WeChat Pay', '金额要大于 0': 'Amount must be greater than 0',
     '引擎加载失败': 'Recognition engine failed to load', '图片读取失败': 'Could not read that image',

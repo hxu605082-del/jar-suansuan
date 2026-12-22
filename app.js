@@ -1154,11 +1154,14 @@ function bindScanRetry(box) {
   const retry = box.querySelector('#scan-retry');
   if (retry) retry.onclick = () => { closeDynamicSheet(box); chooseScanFiles(); };
 }
-function showScanProblem(box, message) {
+function showScanProblem(box, message, retryFiles) {
   const T = s => (typeof I18n !== 'undefined' ? I18n.t(s) : s);
   const body = box.querySelector('#scan-body');
   body.innerHTML = `<div class="scan-problem"><h3>${T('识别没有完成')}</h3><p>${escapeHtml(message)}</p>
+    ${retryFiles && retryFiles.length ? `<button type="button" class="primary" id="scan-retry-same">${T('重试')}</button>` : ''}
     <button type="button" class="ghost" id="scan-retry">${T('重新选择')}</button></div>`;
+  const same = body.querySelector('#scan-retry-same');
+  if (same) same.onclick = () => startScreenshotScan(retryFiles);
   bindScanRetry(box);
 }
 function updateScanSaveLabel(box) {
@@ -1314,7 +1317,7 @@ async function startScreenshotScan(files) {
     buildScanReview(box, results);
   } catch (err) {
     if (run !== scanRun) return;
-    showScanProblem(box, I18n.probe('请检查网络后重试，或者手动记一笔。'));
+    showScanProblem(box, I18n.probe('请检查网络后重试，或者手动记一笔。'), files);
   } finally {
     if (activeScanWorker && run === scanRun) {
       const w = activeScanWorker; activeScanWorker = null;
