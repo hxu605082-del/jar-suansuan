@@ -434,9 +434,11 @@ select option{background:var(--surface);color:var(--label)}
 .ghost.danger{color:var(--red)}
 
 /* ---------- 表单/统计 ---------- */
-.sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;
-  font-size:0.8125rem;color:var(--label-2);padding:8px 0 0}
-.sum b{color:var(--label);font-size:0.9375rem;font-weight:600}
+.sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.25rem 12px;
+  font-size:0.8125rem;color:var(--label-2);padding:.375rem 0 .75rem}
+.sum b{color:var(--label);font-size:0.9375rem;font-weight:600;margin-left:auto;text-align:right}
+/* 「折合 / 已分配」是卡片尾注：去掉上一行（设置行 / 信封行）的分隔线，使它不再像被截半的控件行。 */
+.row:has(+ .sum),.env-row:has(+ .sum){border-bottom:0}
 .sum-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;
   font-size:0.9375rem;color:var(--label-2);margin-top:10px}
 .sum-line b{color:var(--label);font-weight:600}
@@ -471,7 +473,7 @@ select option{background:var(--surface);color:var(--label)}
 .splash .core{fill:var(--label);opacity:0;animation:coreIn .26s .28s ease forwards}
 .splash-word{font-size:1.25rem;font-weight:700;letter-spacing:.18em;color:var(--label);
   opacity:0;transform:translateY(4px);animation:wordIn .3s .26s ease forwards}
-.splash.done{opacity:0;visibility:hidden}
+.splash.done{opacity:0;visibility:hidden;pointer-events:none}
 
 /* ---------- 提示 / 错误 ---------- */
 .toast{position:fixed;left:50%;bottom:calc(9.125rem + var(--safe-b));transform:translate(-50%,12px);

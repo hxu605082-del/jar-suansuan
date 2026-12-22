@@ -263,6 +263,10 @@
     '这笔金额识别把握较低，请核对。': 'The amount was read with low confidence — please check it.',
     '本批有退款通知：如果原付款也在截图里，请取消勾选那一笔。':
       'This batch has refund notices. If the original payment is also in the screenshots, uncheck it.',
+    '首次使用需下载识别引擎（约 8MB），之后会缓存，可离线使用。':
+      'First use downloads the recognition engine (about 8 MB). It is then cached and works offline.',
+    '识别超时了，请重试；如果还是不行，可以先手动记一笔。':
+      'Recognition timed out. Retry, or add an entry manually if it keeps failing.',
   };
 
   const RULES_EN = [

@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v43';
+const BUILD = 'v44';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -1028,6 +1028,11 @@ function paintSheet() {
 let tesseractLoader = null;
 let activeScanWorker = null;
 let scanRun = 0;
+/* v44：一次识别成功后把 worker 留一会儿（120s），下一次截图不用重新初始化/编译 WASM。
+   取消 / 失败 / 闲置到期都会 terminate，不长期占手机内存。 */
+let cachedScanWorker = null;
+let scanWorkerIdleTimer = null;
+const SCAN_WORKER_IDLE_MS = 120000;
 
 function bindScanEntry() {
   const b = document.getElementById('scan-open');
@@ -1045,9 +1050,15 @@ function loadTesseractScript() {
   if (!tesseractLoader) {
     const load = src => new Promise((resolve, reject) => {
       const s = document.createElement('script');
+      let settled = false;
+      /* 以前只有 onerror、没有超时：脚本请求一直挂着就永远到不了后面的超时/重试。 */
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true; s.remove(); reject(new Error('引擎加载失败'));
+      }, 20000);
       s.src = src;
-      s.onload = () => resolve(window.Tesseract);
-      s.onerror = () => { s.remove(); reject(new Error('引擎加载失败')); };
+      s.onload = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(window.Tesseract); };
+      s.onerror = () => { if (settled) return; settled = true; clearTimeout(timer); s.remove(); reject(new Error('引擎加载失败')); };
       document.head.appendChild(s);
     });
     tesseractLoader = load('vendor/tesseract/tesseract.min.js')
@@ -1074,6 +1085,41 @@ function startOcrAttempt(T, cfg, logger, timeoutMs) {
       if (settled) { try { w.terminate(); } catch (e) {} return; }
       settled = true; clearTimeout(timer); resolve(w);
     }).catch(err => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
+  });
+}
+/* v44：同源与备用 CDN 不再「先苦等 45s 再试下一个」。先试同源；6s 还没好就同时开始备用源，
+   哪个先成功用哪个；晚到的那个 worker 立刻 terminate。所有尝试都失败才 reject。 */
+function raceOcrWorkers(T, configs, logger, staggerMs) {
+  return new Promise((resolve, reject) => {
+    let pending = 0, launched = 0, done = false, firstErr = null;
+    const launch = cfg => {
+      launched++; pending++;
+      startOcrAttempt(T, cfg, logger, cfg.timeout).then(w => {
+        pending--;
+        if (done) { try { w.terminate(); } catch (e) {} return; }
+        done = true; resolve(w);
+      }).catch(err => {
+        pending--; firstErr = firstErr || err;
+        if (!done && pending === 0 && launched === configs.length) reject(firstErr);
+      });
+    };
+    configs.forEach((cfg, i) => {
+      if (i === 0) launch(cfg);
+      else setTimeout(() => { if (!done) launch(cfg); }, i * (staggerMs || 6000));
+    });
+  });
+}
+function recognizeWithTimeout(worker, canvas, ms) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('RECOGNIZE_TIMEOUT')); } }, ms);
+    worker.recognize(canvas, {}, { blocks: true, text: true }).then(r => {
+      if (done) return;
+      done = true; clearTimeout(timer); resolve(r);
+    }, err => {
+      if (done) return;
+      done = true; clearTimeout(timer); reject(err);
+    });
   });
 }
 function loadScanImage(file) {
@@ -1133,6 +1179,7 @@ function createScanBox(openerRecord) {
       <p class="scan-status" id="scan-status" role="status" aria-live="polite">准备识别…</p>
       <progress class="scan-progress" id="scan-progress" max="1" value="0"></progress>
       <p class="footnote">图片只在本机识别，不会上传；识别后还需要你点确认才会入账。</p>
+      <p class="footnote">首次使用需下载识别引擎（约 8MB），之后会缓存，可离线使用。</p>
     </div>
   </div>`;
   document.body.appendChild(box);
@@ -1305,8 +1352,6 @@ async function startScreenshotScan(files, openerRecord) {
   let idx = 0;
   try {
     if (typeof window.JarScan === 'undefined') throw new Error('识别模块没有加载');
-    const T = await loadTesseractScript();
-    if (run !== scanRun) return;
     const base = new URL('vendor/tesseract/', location.href).href;
     const logger = m => {
       if (run !== scanRun) return;
@@ -1314,43 +1359,52 @@ async function startScreenshotScan(files, openerRecord) {
       if (m.status === 'recognizing text') setScanStatus(box, I18n.probe(`正在识别第 ${idx + 1} / ${files.length} 张…`), pct);
       else if (/language|initializ|loading/i.test(m.status || '')) setScanStatus(box, I18n.t('正在加载中文识别模型…'), pct);
     };
-    // Prefer same-origin assets (cached by the service worker). If GitHub Pages is slow/unreachable,
-    // use the same open-source OCR code/data from unpkg + tessdata; no screenshot leaves the device.
-    const configs = [
-      { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 45000 },
-      { workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
-        corePath: 'https://unpkg.com/tesseract.js-core@7.0.0/',
-        langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 60000, workerBlobURL: true },
-    ];
-    let w = null, lastErr = null;
-    for (const cfg of configs) {
-      try {
-        w = await startOcrAttempt(T, cfg, logger, cfg.timeout);
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (run !== scanRun) return;
-      }
+    let w = null;
+    if (cachedScanWorker) {
+      w = cachedScanWorker;
+      cachedScanWorker = null;
+      if (scanWorkerIdleTimer) { clearTimeout(scanWorkerIdleTimer); scanWorkerIdleTimer = null; }
+    } else {
+      const T = await loadTesseractScript();
+      if (run !== scanRun) return;
+      // 同源优先（service worker 已缓存时最快）；6s 后同时起备用源，先成功者胜。
+      // 仍用同一套开源 Tesseract.js 代码/数据；截图不离开本机。
+      const configs = [
+        { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 120000 },
+        { workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
+          corePath: 'https://unpkg.com/tesseract.js-core@7.0.0/',
+          langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 70000, workerBlobURL: true },
+      ];
+      w = await raceOcrWorkers(T, configs, logger, 6000);
+      if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
     }
-    if (!w) throw lastErr || new Error('OCR_TIMEOUT');
-    if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
     activeScanWorker = w;
     const results = [];
     for (idx = 0; idx < files.length; idx++) {
       setScanStatus(box, I18n.probe(`正在准备第 ${idx + 1} / ${files.length} 张截图…`), 0);
       const canvas = await prepareScanImage(files[idx]);
       if (run !== scanRun) return;
-      const res = await w.recognize(canvas, {}, { blocks: true, text: true });
+      const res = await recognizeWithTimeout(w, canvas, 30000);
       if (run !== scanRun) return;
       results.push(window.JarScan.parseWechatLines(flattenOcrLines(res.data), new Date()));
     }
-    if (run !== scanRun || !box.isConnected) return;
+    if (run !== scanRun || !box.isConnected) { activeScanWorker = null; try { await w.terminate(); } catch (e) {} return; }
     activeScanWorker = null;
-    try { await w.terminate(); } catch (e) {}
+    cachedScanWorker = w;
+    if (scanWorkerIdleTimer) clearTimeout(scanWorkerIdleTimer);
+    scanWorkerIdleTimer = setTimeout(() => {
+      if (cachedScanWorker === w) {
+        cachedScanWorker = null;
+        try { const p = w.terminate(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+      }
+    }, SCAN_WORKER_IDLE_MS);
     buildScanReview(box, results);
   } catch (err) {
     if (run !== scanRun) return;
-    showScanProblem(box, I18n.probe('请检查网络后重试，或者手动记一笔。'), files);
+    let msg = '请检查网络后重试，或者手动记一笔。';
+    if (err && err.message === 'RECOGNIZE_TIMEOUT') msg = '识别超时了，请重试；如果还是不行，可以先手动记一笔。';
+    else if (err && err.message === '图片读取失败') msg = '图片读取失败';
+    showScanProblem(box, I18n.probe(msg), files);
   } finally {
     if (activeScanWorker && run === scanRun) {
       const w = activeScanWorker; activeScanWorker = null;
