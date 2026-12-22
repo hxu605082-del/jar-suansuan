@@ -1370,10 +1370,10 @@ async function startScreenshotScan(files, openerRecord) {
       // 同源优先（service worker 已缓存时最快）；6s 后同时起备用源，先成功者胜。
       // 仍用同一套开源 Tesseract.js 代码/数据；截图不离开本机。
       const configs = [
-        { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 120000 },
+        { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 100000 },
         { workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
           corePath: 'https://unpkg.com/tesseract.js-core@7.0.0/',
-          langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 70000, workerBlobURL: true },
+          langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 60000, workerBlobURL: true },
       ];
       w = await raceOcrWorkers(T, configs, logger, 6000);
       if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
