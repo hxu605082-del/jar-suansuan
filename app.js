@@ -1290,7 +1290,7 @@ async function startScreenshotScan(files) {
     const T = await loadTesseractScript();
     if (run !== scanRun) return;
     const base = new URL('vendor/tesseract/', location.href).href;
-    const w = await T.createWorker('chi_sim+eng', 1, {
+    const workerPromise = T.createWorker('chi_sim+eng', 1, {
       workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/',
       workerBlobURL: false,
       logger: m => {
@@ -1300,6 +1300,16 @@ async function startScreenshotScan(files) {
         else if (/language|initializ|loading/i.test(m.status || '')) setScanStatus(box, I18n.t('正在加载中文识别模型…'), pct);
       },
     });
+    let timedOut = false, timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => { timedOut = true; reject(new Error('OCR_TIMEOUT')); }, 75000);
+    });
+    let w;
+    try { w = await Promise.race([workerPromise, timeout]); }
+    finally { clearTimeout(timer); }
+    // If loading finishes after we gave up (or after the user closed), release that late worker.
+    workerPromise.then(late => { if (timedOut || run !== scanRun) { try { late.terminate(); } catch (e) {} } }).catch(() => {});
+    if (timedOut || run !== scanRun) return;
     if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
     activeScanWorker = w;
     const results = [];
