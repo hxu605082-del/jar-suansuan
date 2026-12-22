@@ -41,6 +41,11 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  /* 只接管同源请求。跨域请求（Supabase CDN、汇率接口、umami、备用 OCR CDN）交还浏览器：
+     若在这里接管，跨域 .js 失败时会走到下面的 index.html 回退，把 HTML 当 JS 执行
+     （Unexpected token '<'）。 */
+  if (url.origin !== self.location.origin) return;
+
   /* OCR 引擎和语言包体积大，点击「截图记账」时才下载；首次成功后留在 OCR_CACHE 里，供离线再识别和跨版本复用。 */
   if (url.origin === self.location.origin && url.pathname.indexOf('/vendor/') !== -1) {
     e.respondWith(caches.open(OCR_CACHE).then(c => c.match(req)).then(hit => {
