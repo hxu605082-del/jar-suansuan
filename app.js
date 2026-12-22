@@ -1043,13 +1043,16 @@ function chooseScanFiles() {
 function loadTesseractScript() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
   if (!tesseractLoader) {
-    tesseractLoader = new Promise((resolve, reject) => {
+    const load = src => new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'vendor/tesseract/tesseract.min.js';
+      s.src = src;
       s.onload = () => resolve(window.Tesseract);
-      s.onerror = () => { tesseractLoader = null; s.remove(); reject(new Error('引擎加载失败')); };
+      s.onerror = () => { s.remove(); reject(new Error('引擎加载失败')); };
       document.head.appendChild(s);
     });
+    tesseractLoader = load('vendor/tesseract/tesseract.min.js')
+      .catch(() => load('https://unpkg.com/tesseract.js@7.0.0/dist/tesseract.min.js'))
+      .catch(err => { tesseractLoader = null; throw err; });
   }
   return tesseractLoader;
 }
@@ -1058,6 +1061,20 @@ function setScanStatus(box, msg, value) {
   const p = box.querySelector('#scan-progress');
   if (s) s.textContent = msg;
   if (p) p.value = Math.max(0, Math.min(1, Number(value) || 0));
+}
+function startOcrAttempt(T, cfg, logger, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false, timer = null;
+    const p = T.createWorker('chi_sim+eng', 1, {
+      workerPath: cfg.workerPath, corePath: cfg.corePath, langPath: cfg.langPath,
+      workerBlobURL: cfg.workerBlobURL !== false, logger,
+    });
+    timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('OCR_TIMEOUT')); } }, timeoutMs);
+    p.then(w => {
+      if (settled) { try { w.terminate(); } catch (e) {} return; }
+      settled = true; clearTimeout(timer); resolve(w);
+    }).catch(err => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
+  });
 }
 function loadScanImage(file) {
   return new Promise((resolve, reject) => {
@@ -1291,26 +1308,31 @@ async function startScreenshotScan(files, openerRecord) {
     const T = await loadTesseractScript();
     if (run !== scanRun) return;
     const base = new URL('vendor/tesseract/', location.href).href;
-    const workerPromise = T.createWorker('chi_sim+eng', 1, {
-      workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/',
-      workerBlobURL: false,
-      logger: m => {
+    const logger = m => {
+      if (run !== scanRun) return;
+      const pct = Number(m.progress) || 0;
+      if (m.status === 'recognizing text') setScanStatus(box, I18n.probe(`正在识别第 ${idx + 1} / ${files.length} 张…`), pct);
+      else if (/language|initializ|loading/i.test(m.status || '')) setScanStatus(box, I18n.t('正在加载中文识别模型…'), pct);
+    };
+    // Prefer same-origin assets (cached by the service worker). If GitHub Pages is slow/unreachable,
+    // use the same open-source OCR code/data from unpkg + tessdata; no screenshot leaves the device.
+    const configs = [
+      { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 45000 },
+      { workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
+        corePath: 'https://unpkg.com/tesseract.js-core@7.0.0/',
+        langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 60000, workerBlobURL: true },
+    ];
+    let w = null, lastErr = null;
+    for (const cfg of configs) {
+      try {
+        w = await startOcrAttempt(T, cfg, logger, cfg.timeout);
+        break;
+      } catch (err) {
+        lastErr = err;
         if (run !== scanRun) return;
-        const pct = Number(m.progress) || 0;
-        if (m.status === 'recognizing text') setScanStatus(box, I18n.probe(`正在识别第 ${idx + 1} / ${files.length} 张…`), pct);
-        else if (/language|initializ|loading/i.test(m.status || '')) setScanStatus(box, I18n.t('正在加载中文识别模型…'), pct);
-      },
-    });
-    let timedOut = false, timer = null;
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => { timedOut = true; reject(new Error('OCR_TIMEOUT')); }, 75000);
-    });
-    let w;
-    try { w = await Promise.race([workerPromise, timeout]); }
-    finally { clearTimeout(timer); }
-    // If loading finishes after we gave up (or after the user closed), release that late worker.
-    workerPromise.then(late => { if (timedOut || run !== scanRun) { try { late.terminate(); } catch (e) {} } }).catch(() => {});
-    if (timedOut || run !== scanRun) return;
+      }
+    }
+    if (!w) throw lastErr || new Error('OCR_TIMEOUT');
     if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
     activeScanWorker = w;
     const results = [];
