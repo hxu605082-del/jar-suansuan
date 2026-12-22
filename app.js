@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v42';
+const BUILD = 'v43';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
