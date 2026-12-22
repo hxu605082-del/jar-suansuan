@@ -1098,7 +1098,7 @@ function flattenOcrLines(data) {
   }))));
   return out;
 }
-function createScanBox() {
+function createScanBox(openerRecord) {
   const old = document.getElementById('scan-sheet');
   if (old) old.remove();
   const box = document.createElement('div');
@@ -1127,6 +1127,7 @@ function createScanBox() {
   };
   box.querySelector('#scan-cancel').onclick = () => closeDynamicSheet(box);
   showDynamicSheet(box, '#scan-cancel');
+  if (openerRecord) modalOpeners.set(box, openerRecord);
   return { box, run };
 }
 function scanDefaultEnv(note) {
@@ -1161,7 +1162,7 @@ function showScanProblem(box, message, retryFiles) {
     ${retryFiles && retryFiles.length ? `<button type="button" class="primary" id="scan-retry-same">${T('重试')}</button>` : ''}
     <button type="button" class="ghost" id="scan-retry">${T('重新选择')}</button></div>`;
   const same = body.querySelector('#scan-retry-same');
-  if (same) same.onclick = () => startScreenshotScan(retryFiles);
+  if (same) same.onclick = () => startScreenshotScan(retryFiles, modalOpeners.get(box));
   bindScanRetry(box);
 }
 function updateScanSaveLabel(box) {
@@ -1280,10 +1281,10 @@ function saveScanDrafts(box) {
   render(false);
   toast(I18n.probe(`已从截图记了 ${rows.length} 笔`));
 }
-async function startScreenshotScan(files) {
+async function startScreenshotScan(files, openerRecord) {
   files = Array.from(files || []);
   if (!files.length) return;
-  const { box, run } = createScanBox();
+  const { box, run } = createScanBox(openerRecord);
   let idx = 0;
   try {
     if (typeof window.JarScan === 'undefined') throw new Error('识别模块没有加载');
