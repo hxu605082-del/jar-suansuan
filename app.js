@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v45';
+const BUILD = 'v46';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -419,7 +419,8 @@ function localizeEnvNames(lang) {
 }
 
 function render(animate) {
-  const previous = document.activeElement;
+  /* Safari 点击按钮不会聚焦它：2s 内刚点的元素作为本轮重绘的焦点归属。 */
+  const previous = openerElement(2000);
   const returnKey = route === currentView && previous && typeof app.contains === 'function' && app.contains(previous)
     ? focusKey(previous) : '';
   applyTextScale();
@@ -739,6 +740,21 @@ function bindHome(cy) {
 let draft = { id: null, env: null, raw: '0', cur: 'HKD' };
 let lastFocus = null;
 let lastFocusKey = '';
+let lastActivated = null;
+let lastActivatedAt = 0;
+/* Safari/iOS 点击按钮不会把焦点放到按钮上（document.activeElement 仍是 body）。
+   捕获阶段记下刚点的可交互元素，弹层关闭时仍能把焦点还给“触发按钮”。 */
+document.addEventListener('click', e => {
+  const t = e.target && e.target.closest
+    ? e.target.closest('button, a[href], input, select, textarea, [role="button"]') : null;
+  if (t) { lastActivated = t; lastActivatedAt = Date.now(); }
+}, true);
+function openerElement(maxAgeMs) {
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== document.documentElement) return a;
+  if (maxAgeMs != null && Date.now() - lastActivatedAt > maxAgeMs) return a;
+  return lastActivated && lastActivated.isConnected ? lastActivated : a;
+}
 
 const sheet = document.getElementById('sheet');
 const sheetAmount = document.getElementById('sheet-amount');
@@ -801,7 +817,8 @@ function syncModalBackground() {
   });
 }
 function showDynamicSheet(box, initialSelector) {
-  modalOpeners.set(box, { el: document.activeElement, key: focusKey(document.activeElement) });
+  const openerEl = openerElement();
+  modalOpeners.set(box, { el: openerEl, key: focusKey(openerEl) });
   box.setAttribute('aria-hidden', 'false');
   box.classList.add('open');
   syncModalBackground();
@@ -859,7 +876,7 @@ function openSheet(tx) {
     draft = { id: null, env: list[0] ? list[0].id : null, raw: '0', cur: SP() };
     noteInput.value = '';
   }
-  lastFocus = document.activeElement;
+  lastFocus = openerElement();
   lastFocusKey = focusKey(lastFocus);
   paintSheet();
   localizeSubtree(document.body);
@@ -964,7 +981,7 @@ window.addEventListener('keydown', e => {
 });
 
 function paintSheet() {
-  const prev = document.activeElement;
+  const prev = openerElement();
   const keepCur = prev && prev.dataset ? prev.dataset.cur : undefined;
   const keepEnv = prev && prev.dataset ? prev.dataset.env : undefined;
   const keepQ = prev && prev.dataset ? prev.dataset.q : undefined;
@@ -2144,7 +2161,7 @@ function openRecConfirm() {
   document.getElementById('rec-cancel').onclick = close;
 
   const paint = () => {
-    const prev = document.activeElement;
+    const prev = openerElement();
     const keepId = prev && prev.dataset ? prev.dataset.r : undefined;
     document.getElementById('rec-list').innerHTML = due.map(r => {
       const env = envs().find(e => e.id === r.env);
