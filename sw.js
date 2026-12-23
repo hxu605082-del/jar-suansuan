@@ -1,4 +1,4 @@
-const CACHE = 'jar-v46';
+const CACHE = 'jar-v47';
 /* OCR 引擎 + 语言包约 30MB，只在「截图记账」时按需下载。它不放在随版本更替的 CACHE 里：
    发新版只换 CACHE，OCR_CACHE 保留（v43 激活时还会把旧缓存里的 vendor 条目迁过来）。
    只有升级 Tesseract.js / core / 语言包版本时才改 OCR_CACHE 的名字。 */

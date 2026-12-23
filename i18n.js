@@ -292,6 +292,10 @@
     '请先粘贴识别出的文字': 'Paste the recognised text first',
     '没有识别到完整的付款。请确认粘贴的是微信支付截图里的文字。':
       'No complete payment was found. Make sure the pasted text is from a WeChat Pay screenshot.',
+    // v47：截图核对里手动改汇率
+    '汇率（1 人民币 =）': 'Rate (1 CNY =)',
+    '汇率要大于 0': 'Rate must be greater than 0',
+    '汇率可改，只影响这一笔，不改设置。': 'Rate is editable per entry — it does not change your saved settings.',
   };
 
   const RULES_EN = [

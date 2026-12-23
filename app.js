@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v46';
+const BUILD = 'v47';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -1373,7 +1373,8 @@ function buildScanReview(box, results) {
       && Math.abs(new Date(t.at).getTime() - at.getTime()) < (c.timeKnown ? 90000 : 86400000));
     const refundMatch = refundSet.has(Math.round(c.amount * 100));
     return { ...c, at, timeKnown: c.timeKnown, note: c.note === '微信支付' ? T('微信支付') : c.note,
-      env: scanDefaultEnv(c.note), duplicate: same, refundMatch, use: !same && !refundMatch };
+      env: scanDefaultEnv(c.note), duplicate: same, refundMatch, use: !same && !refundMatch,
+      rateShow: round4(rateOf('CNY') / rateOf(SP())) };
   });
   const body = box.querySelector('#scan-body');
   if (!drafts.length) {
@@ -1394,10 +1395,13 @@ function buildScanReview(box, results) {
   if (incomplete) head.push(`有 ${incomplete} 笔付款通知被截断或金额没读清，未列入。`);
   if (low) head.push(`其中 ${low} 笔金额把握较低，请重点核对。`);
   if (merged) head.push(`已合并 ${merged} 条重复通知。`);
+  const rateHint = SP() === 'CNY' ? '' : `<p class="hint" style="margin:6px 0 2px">${T('汇率可改，只影响这一笔，不改设置。')}</p>`;
   const envOpts = spends().map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('');
   const cards = drafts.map((d, i) => `<div class="scan-card" data-scan-card="${i}">
     <label class="scan-include"><input type="checkbox" id="scan-use-${i}" data-scan-use ${d.use ? 'checked' : ''}><span>计入</span></label>
     <label class="scan-field"><span>金额（人民币）</span><input type="number" inputmode="decimal" step="0.01" min="0.01" data-scan-amount value="${d.amount.toFixed(2)}"></label>
+    ${SP() === 'CNY' ? '' : `<label class="scan-field"><span>汇率（1 人民币 =）</span><span class="scan-rate"><input type="number" inputmode="decimal" step="0.0001" min="0.0001" data-scan-rate data-scan-rate-default="${d.rateShow}" value="${d.rateShow}" aria-label="${T('汇率（1 人民币 =）')}"><em>${escapeHtml(CURS[SP()].name)}</em></span></label>
+    <p class="scan-note" data-scan-base>${T('折合')} ≈ ${escapeHtml(fmt(round2(d.amount * d.rateShow), SP()))}</p>`}
     <label class="scan-field"><span>商户 / 备注</span><input type="text" maxlength="40" data-scan-note value="${escapeHtml(d.note)}"></label>
     <label class="scan-field"><span>时间</span><input type="datetime-local" data-scan-at value="${scanDateTimeValue(d.at)}"></label>
     <label class="scan-field"><span>信封</span><select data-scan-env>${envOpts}</select></label>
@@ -1407,6 +1411,7 @@ function buildScanReview(box, results) {
     ${d.lowConfidence ? '<p class="scan-note">这笔金额识别把握较低，请核对。</p>' : ''}
   </div>`).join('');
   body.innerHTML = `<div class="scan-summary">${head.map(x => `<p>${escapeHtml(x)}</p>`).join('')}</div>
+    ${rateHint}
     <div class="scan-list">${cards}</div>
     <div class="scan-actions">
       <button type="button" class="primary" id="scan-save" disabled></button>
@@ -1415,6 +1420,8 @@ function buildScanReview(box, results) {
   Array.from(body.querySelectorAll('[data-scan-card]')).forEach((card, i) => {
     const sel = card.querySelector('[data-scan-env]');
     if (sel) sel.value = drafts[i].env;
+    card.querySelectorAll('[data-scan-amount], [data-scan-rate]').forEach(inp =>
+      inp.addEventListener('input', () => updateScanBase(card)));
   });
   localizeSubtree(box);
   updateScanSaveLabel(box);
@@ -1424,6 +1431,13 @@ function buildScanReview(box, results) {
   bindScanRetry(box);
   const first = box.querySelector('[data-scan-use]');
   if (first) first.focus({ preventScroll: true });
+}
+function updateScanBase(card) {
+  const p = card.querySelector('[data-scan-base]');
+  if (!p) return;
+  const a = Number((card.querySelector('[data-scan-amount]') || {}).value) || 0;
+  const r = Number((card.querySelector('[data-scan-rate]') || {}).value) || 0;
+  p.textContent = `${I18n.t('折合')} ≈ ${fmt(round2(a * r), SP())}`;
 }
 function saveScanDrafts(box) {
   const cards = Array.from(box.querySelectorAll('[data-scan-card]'));
@@ -1436,6 +1450,15 @@ function saveScanDrafts(box) {
     const noteEl = card.querySelector('[data-scan-note]');
     const amount = round2(Number(amountEl.value));
     if (!(isFinite(amount) && amount > 0)) { toast(I18n.probe('金额要大于 0')); amountEl.focus(); return; }
+    const rateEl = card.querySelector('[data-scan-rate]');
+    let rateBase = rateOf('CNY');
+    if (rateEl) {
+      const shownRate = Number(rateEl.value);
+      if (!(isFinite(shownRate) && shownRate > 0)) { toast(I18n.probe('汇率要大于 0')); rateEl.focus(); return; }
+      /* 没改过就用设置里的原值（避免 4 位小数显示舍入带来 0.01 偏差）；改了只覆盖这一笔。 */
+      rateBase = Number(rateEl.dataset.scanRateDefault) === shownRate ? rateOf('CNY') : round4(shownRate * rateOf(SP()));
+    }
+    const base = round2(amount * rateBase);
     const env = envEl.value;
     if (!spends().some(e => e.id === env)) { toast(I18n.probe('请选择信封')); envEl.focus(); return; }
     const at = atEl.value ? new Date(atEl.value) : new Date();
@@ -1443,7 +1466,7 @@ function saveScanDrafts(box) {
     const cy = cycleOf(at.toISOString());
     rows.push({
       id: uid(), cycle: cy.id, env, type: 'exp', amount, currency: 'CNY',
-      rate: rateOf('CNY'), base: toBase(amount, 'CNY'), note: (noteEl.value || '').trim(), at: at.toISOString(),
+      rate: rateBase, base, note: (noteEl.value || '').trim(), at: at.toISOString(),
     });
   }
   if (!rows.length) { toast(I18n.probe('还没有勾选要入账的截图')); return; }

@@ -316,6 +316,9 @@ input,select{font:inherit}
 .scan-field input,.scan-field select{width:100%;min-height:44px;background:var(--fill);border:0;border-radius:10px;
   padding:9px 12px;color:var(--label);font-size:1.0625rem;color-scheme:light dark}
 .scan-field input:focus,.scan-field select:focus{outline:2px solid var(--tint-text);outline-offset:2px}
+.scan-rate{display:flex;align-items:center;gap:8px}
+.scan-rate input{width:auto;flex:1 1 6rem;min-width:0}
+.scan-rate em{font-style:normal;color:var(--label-2);font-size:0.9375rem;white-space:nowrap}
 .scan-note{margin:6px 0 0;font-size:0.8125rem;line-height:1.4;color:var(--label-2);overflow-wrap:anywhere}
 .scan-note-warn{color:var(--tint-text);font-weight:600}
 .scan-actions{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(4px + env(safe-area-inset-bottom));
