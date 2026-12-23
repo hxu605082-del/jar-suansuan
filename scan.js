@@ -134,7 +134,30 @@
     };
   }
 
-  const api = { norm, parseOcrAmount, parseTimeLabel, parseWechatLines };
+  /* v45：iOS 快捷指令「从图像中提取文本」得到的是纯文字，没有坐标。
+     按阅读顺序合成 y=idx*100 的“行”，原有上下文/时间规则仍然可用；多张截图一起粘贴时
+     以「服务通知」作为每张截图的开头切成多段解析（没有这个标题也可以按单张处理）。 */
+  function parseWechatText(text, now) {
+    const lines = String(text || '').replace(/\r/g, '').split('\n').map(norm).filter(Boolean);
+    if (!lines.length) return [];
+    const chunks = [];
+    let cur = [];
+    for (const t of lines) {
+      if (/服务通知/.test(t) && cur.length) { chunks.push(cur); cur = []; }
+      cur.push(t);
+    }
+    if (cur.length) chunks.push(cur);
+    const at = now || new Date();
+    const results = [];
+    for (const chunk of chunks) {
+      const raw = chunk.map((t, i) => ({ text: t, x: 0, y: i * 100, confidence: 100 }));
+      const r = parseWechatLines(raw, at);
+      if (r.candidates.length || r.ignored.withdrawals || r.ignored.refunds || r.incomplete) results.push(r);
+    }
+    return results;
+  }
+
+  const api = { norm, parseOcrAmount, parseTimeLabel, parseWechatLines, parseWechatText };
   root.JarScan = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

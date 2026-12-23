@@ -3,7 +3,7 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v44';
+const BUILD = 'v45';
 
 /* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
 const UMAMI_ID = 'YOUR_UMAMI_ID';
@@ -1036,7 +1036,7 @@ const SCAN_WORKER_IDLE_MS = 120000;
 
 function bindScanEntry() {
   const b = document.getElementById('scan-open');
-  if (b) b.onclick = chooseScanFiles;
+  if (b) b.onclick = chooseScanMode;
 }
 function chooseScanFiles() {
   if (document.querySelector('#scan-sheet.open')) return;
@@ -1044,6 +1044,98 @@ function chooseScanFiles() {
   if (!f) return;
   f.value = '';
   f.click();
+}
+/* v45：点「截图记账」先选识别方式：本机 OCR，或粘贴 iPhone 快捷指令（实况文本）提取的文字。 */
+function chooseScanMode() {
+  if (document.querySelector('#scan-sheet.open, #scan-choose-sheet.open, #scan-paste-sheet.open')) return;
+  const old = document.getElementById('scan-choose-sheet');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'scan-choose-sheet';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<div class="sheet-panel scan-panel" role="dialog" aria-modal="true" aria-label="截图记账">
+    <div class="grabber"></div>
+    <div class="scan-head">
+      <button type="button" class="scan-cancel" id="scan-choose-cancel">取消</button>
+      <h2 class="scan-title">截图记账</h2>
+    </div>
+    <div class="scan-body">
+      <button type="button" class="primary" id="scan-choose-files">选择截图 · 本机识别</button>
+      <p class="footnote">在本机识别，首次需下载约 8MB 识别引擎。</p>
+      <button type="button" class="ghost" id="scan-choose-paste">粘贴苹果识别文字</button>
+      <p class="footnote">用 iPhone「快捷指令」的实况文本从截图提取文字，不下载 OCR 引擎；需先运行一次快捷指令。</p>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+  box.querySelector('#scan-choose-cancel').onclick = () => closeDynamicSheet(box);
+  box.querySelector('#scan-choose-files').onclick = () => { closeDynamicSheet(box); chooseScanFiles(); };
+  box.querySelector('#scan-choose-paste').onclick = () => {
+    const opener = modalOpeners.get(box);
+    closeDynamicSheet(box);
+    openPasteSheet(opener);
+  };
+  showDynamicSheet(box, '#scan-choose-files');
+}
+function openPasteSheet(openerRecord) {
+  const old = document.getElementById('scan-paste-sheet');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'scan-paste-sheet';
+  box.className = 'sheet';
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<div class="sheet-panel scan-panel" role="dialog" aria-modal="true" aria-label="粘贴苹果识别文字">
+    <div class="grabber"></div>
+    <div class="scan-head">
+      <button type="button" class="scan-cancel" id="scan-paste-cancel">取消</button>
+      <h2 class="scan-title">粘贴苹果识别文字</h2>
+    </div>
+    <div class="scan-body" id="scan-paste-body">
+      <p class="footnote">在 iPhone 上用「快捷指令」的「从图像中提取文本」读截图，复制文字后粘贴到这里。一次可以粘贴多张截图的文字。</p>
+      <textarea id="scan-paste-text" class="scan-paste-input" rows="7" aria-label="在这里粘贴识别出的文字…" placeholder="在这里粘贴识别出的文字…"></textarea>
+      <button type="button" class="ghost" id="scan-paste-clip">读取剪贴板</button>
+      <p class="hint" id="scan-paste-msg" role="status"></p>
+      <button type="button" class="primary" id="scan-paste-go">识别这些文字</button>
+      <details class="scan-guide">
+        <summary>怎么用 Siri / 快捷指令提取文字？</summary>
+        <ol>
+          <li>打开「快捷指令」→ 新建快捷指令，命名「Jar 识别」。</li>
+          <li>添加「从图像中提取文本」；先选一张截图（或用「截屏」动作拍下当前屏幕）。</li>
+          <li>添加「拷贝到剪贴板」，保存。</li>
+          <li>对 Siri 说「运行 Jar 识别」，回到 Jar 点「读取剪贴板」。</li>
+        </ol>
+      </details>
+    </div>
+  </div>`;
+  document.body.appendChild(box);
+  const ta = box.querySelector('#scan-paste-text');
+  const msg = box.querySelector('#scan-paste-msg');
+  box.querySelector('#scan-paste-cancel').onclick = () => closeDynamicSheet(box);
+  box.querySelector('#scan-paste-clip').onclick = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t && t.trim()) { ta.value = t; msg.textContent = ''; }
+      else msg.textContent = I18n.t('剪贴板里没有文字');
+    } catch (e) {
+      msg.textContent = I18n.t('请长按输入框粘贴文字');
+      ta.focus();
+    }
+  };
+  box.querySelector('#scan-paste-go').onclick = () => {
+    const text = ta.value || '';
+    if (!text.trim()) { msg.textContent = I18n.t('请先粘贴识别出的文字'); ta.focus(); return; }
+    let results = [];
+    try { results = window.JarScan.parseWechatText(text, new Date()); } catch (e) { results = []; }
+    const n = results.reduce((s, r) => s + (r.candidates ? r.candidates.length : 0), 0);
+    if (!n) { msg.textContent = I18n.t('没有识别到完整的付款。请确认粘贴的是微信支付截图里的文字。'); return; }
+    const opener = modalOpeners.get(box) || openerRecord;
+    closeDynamicSheet(box);
+    const review = createScanBox(opener);
+    review.box.dataset.scanSource = 'paste';
+    buildScanReview(review.box, results);
+  };
+  showDynamicSheet(box, '#scan-paste-clip');
+  if (openerRecord) modalOpeners.set(box, openerRecord);
 }
 function loadTesseractScript() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);

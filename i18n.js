@@ -267,6 +267,31 @@
       'First use downloads the recognition engine (about 8 MB). It is then cached and works offline.',
     '识别超时了，请重试；如果还是不行，可以先手动记一笔。':
       'Recognition timed out. Retry, or add an entry manually if it keeps failing.',
+    // v45：苹果「从图像中提取文本」（快捷指令 / 实况文本）粘贴导入
+    '在本机识别，首次需下载约 8MB 识别引擎。':
+      'On-device recognition downloads about 8 MB of engine data the first time.',
+    '选择截图 · 本机识别': 'Choose screenshots · on-device',
+    '用 iPhone「快捷指令」的实况文本从截图提取文字，不下载 OCR 引擎；需先运行一次快捷指令。':
+      'Use Live Text in an iPhone Shortcut to extract text from screenshots — no OCR download; run the shortcut first.',
+    '粘贴苹果识别文字': 'Paste Apple-recognised text',
+    '在 iPhone 上用「快捷指令」的「从图像中提取文本」读截图，复制文字后粘贴到这里。一次可以粘贴多张截图的文字。':
+      'On iPhone, use the Shortcuts action “Extract Text from Image” on your screenshots, copy the text, then paste it here. You can paste text from several screenshots at once.',
+    '在这里粘贴识别出的文字…': 'Paste the recognised text here…',
+    '读取剪贴板': 'Read clipboard',
+    '识别这些文字': 'Read this text',
+    '怎么用 Siri / 快捷指令提取文字？': 'How do I extract text with Siri / Shortcuts?',
+    '打开「快捷指令」→ 新建快捷指令，命名「Jar 识别」。':
+      'Open Shortcuts → new shortcut, name it “Jar OCR”.',
+    '添加「从图像中提取文本」；先选一张截图（或用「截屏」动作拍下当前屏幕）。':
+      'Add “Extract Text from Image”; pick a screenshot (or add “Take Screenshot” first).',
+    '添加「拷贝到剪贴板」，保存。': 'Add “Copy to Clipboard” and save.',
+    '对 Siri 说「运行 Jar 识别」，回到 Jar 点「读取剪贴板」。':
+      'Say “Run Jar OCR” to Siri, then come back to Jar and tap “Read clipboard”.',
+    '剪贴板里没有文字': 'The clipboard has no text',
+    '请长按输入框粘贴文字': 'Touch and hold the text box to paste, or type the text.',
+    '请先粘贴识别出的文字': 'Paste the recognised text first',
+    '没有识别到完整的付款。请确认粘贴的是微信支付截图里的文字。':
+      'No complete payment was found. Make sure the pasted text is from a WeChat Pay screenshot.',
   };
 
   const RULES_EN = [

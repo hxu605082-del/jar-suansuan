@@ -323,6 +323,17 @@ input,select{font:inherit}
 .scan-problem{padding:12px 0}
 .scan-problem h3{margin:0 0 8px;font-size:1.0625rem;line-height:1.35}
 .scan-problem p{margin:0 0 14px;color:var(--label-2);font-size:0.9375rem;line-height:1.5}
+/* v45：粘贴苹果「从图像中提取文本」得到的文字 */
+.scan-paste-input{width:100%;min-height:8.5rem;margin:10px 0 2px;padding:10px 12px;border:0;border-radius:10px;
+  background:var(--fill);color:var(--label);font:inherit;font-size:0.9375rem;line-height:1.45;resize:vertical;
+  color-scheme:light dark}
+.scan-paste-input:focus{outline:2px solid var(--tint-text);outline-offset:2px}
+.scan-guide{margin:10px 0 0;font-size:0.8125rem;line-height:1.5;color:var(--label-2)}
+.scan-guide summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--tint-text);font-weight:600}
+.scan-guide ol{margin:4px 0 0;padding-left:1.25rem}
+.scan-guide li{margin:4px 0;overflow-wrap:anywhere}
+#scan-paste-msg{margin:8px 0;color:var(--tint-text);font-size:0.9375rem;line-height:1.45}
+#scan-paste-msg:empty{display:none}
 
 /* ---------- 记账弹层 ---------- */
 .sheet{position:fixed;inset:0;z-index:55;display:flex;align-items:flex-end;justify-content:center;
