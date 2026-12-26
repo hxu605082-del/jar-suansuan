@@ -3,10 +3,14 @@
 
 const KEY = 'yue.v1';
 const BASE = 'HKD';
-const BUILD = 'v47';
+const BUILD = 'v48';
 
-/* 埋点：把下面这行换成 Umami 给的 website-id 就会开始上报；留占位符则完全不发请求。 */
+/* 埋点：默认完全关闭。只有开关为 true 且下面填了真实的 Umami website-id 才会发请求。 */
+const ANALYTICS_ENABLED = false;
 const UMAMI_ID = 'YOUR_UMAMI_ID';
+
+/* OCR 默认只使用同源 vendor；仅把它明确改成 true 才恢复旧的公网 CDN 兜底。 */
+const OCR_ALLOW_REMOTE = false;
 
 const CURS = {
   HKD: { sym: 'HK$', name: '港元' },
@@ -18,8 +22,31 @@ const DEFAULT_RATES = { HKD: 1, CNY: 1.09, USD: 7.8 };
 const PALETTE = ['#F26B21', '#E8B84B', '#5B8DEF', '#46A758', '#C678DD', '#E5484D', '#3FB6C9', '#B08968'];
 const RATE_CHECK_DAYS = 3;
 const RATE_MAX_AGE_H = 12;
+const RATE_TIMEOUT_MS = 8000;
 
 const RATE_SOURCES = [
+  {
+    name: 'ChinaMoney',
+    url: 'https://www.chinamoney.com.cn/ags/ms/cm-u-bk-ccpr/CcprHisNew',
+    /* 中国货币网返回“1 外币 = ? CNY”的中间价；换算成与旧源相同的“1 HKD = ? 外币”。 */
+    pick: j => {
+      const head = j && j.data && Array.isArray(j.data.head) ? j.data.head : [];
+      const rows = j && Array.isArray(j.records) ? j.records : [];
+      const iCny = head.indexOf('HKD/CNY');
+      const iUsd = head.indexOf('USD/CNY');
+      if (iCny < 0 || iUsd < 0) return null;
+      let latest = null;
+      for (const row of rows) {
+        if (!row || !Array.isArray(row.values) || !row.date) continue;
+        if (!latest || String(row.date) > String(latest.date)) latest = row;
+      }
+      if (!latest) return null;
+      const cny = Number(latest.values[iCny]);
+      const usdCny = Number(latest.values[iUsd]);
+      if (!(cny > 0) || !(usdCny > 0)) return null;
+      return { cny, usd: usdCny / cny };
+    },
+  },
   {
     name: 'open.er-api.com',
     url: 'https://open.er-api.com/v6/latest/HKD',
@@ -54,6 +81,16 @@ function save() {
 /* 只落盘、不触发同步：把 pull 拉回来的内容（以及已清掉的墓碑）写回 localStorage */
 function persistLocal() {
   try { if (S) localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+}
+
+/* 导入候选账本：先完整迁移，再写入 localStorage；写失败就恢复旧 S，当前账本不受影响。 */
+function applyImportedBackup(data) {
+  if (!data || !data.settings || !Array.isArray(data.txs)) throw new Error('bad');
+  const candidate = migrate(data);
+  const prev = S;
+  S = candidate;
+  if (!save()) { S = prev; return false; }
+  return true;
 }
 
 /* 后台同步：登录了才动，防抖 800ms，失败静默（本地永远是准的） */
@@ -180,8 +217,10 @@ function rateMetaText() {
 async function fetchRates() {
   if (typeof fetch !== 'function') return { ok: false, error: '浏览器不支持 fetch' };
   for (const s of RATE_SOURCES) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), RATE_TIMEOUT_MS);
     try {
-      const res = await fetch(s.url, { cache: 'no-store' });
+      const res = await fetch(s.url, { cache: 'no-store', signal: ctl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const p = s.pick(await res.json());
       if (!p || !(p.cny > 0) || !(p.usd > 0)) throw new Error('返回结构不符');
@@ -193,7 +232,9 @@ async function fetchRates() {
       save();
       return { ok: true, source: s.name };
     } catch (e) {
-      S.settings.rateError = `${s.name}: ${e.message || e}`;
+      S.settings.rateError = s.name + ': ' + (e && e.name === 'AbortError' ? 'timeout' : (e.message || e));
+    } finally {
+      clearTimeout(timer);
     }
   }
   save();
@@ -1170,9 +1211,9 @@ function loadTesseractScript() {
       s.onerror = () => { if (settled) return; settled = true; clearTimeout(timer); s.remove(); reject(new Error('引擎加载失败')); };
       document.head.appendChild(s);
     });
-    tesseractLoader = load('vendor/tesseract/tesseract.min.js')
-      .catch(() => load('https://unpkg.com/tesseract.js@7.0.0/dist/tesseract.min.js'))
-      .catch(err => { tesseractLoader = null; throw err; });
+    let p = load('vendor/tesseract/tesseract.min.js');
+    if (OCR_ALLOW_REMOTE) p = p.catch(() => load('https://unpkg.com/tesseract.js@7.0.0/dist/tesseract.min.js'));
+    tesseractLoader = p.catch(err => { tesseractLoader = null; throw err; });
   }
   return tesseractLoader;
 }
@@ -1499,14 +1540,15 @@ async function startScreenshotScan(files, openerRecord) {
     } else {
       const T = await loadTesseractScript();
       if (run !== scanRun) return;
-      // 同源优先（service worker 已缓存时最快）；6s 后同时起备用源，先成功者胜。
-      // 仍用同一套开源 Tesseract.js 代码/数据；截图不离开本机。
+      // 默认只用同源本地资源；只有明确打开 OCR_ALLOW_REMOTE 才恢复旧的 CDN 兜底。
       const configs = [
         { workerPath: base + 'worker.min.js', corePath: base + 'core/', langPath: base + 'lang/', timeout: 100000 },
-        { workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
+      ];
+      if (OCR_ALLOW_REMOTE) configs.push({
+          workerPath: 'https://unpkg.com/tesseract.js@7.0.0/dist/worker.min.js',
           corePath: 'https://unpkg.com/tesseract.js-core@7.0.0/',
           langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast/', timeout: 60000, workerBlobURL: true },
-      ];
+      );
       w = await raceOcrWorkers(T, configs, logger, 6000);
       if (run !== scanRun) { try { await w.terminate(); } catch (e) {} return; }
     }
@@ -2562,7 +2604,7 @@ function renderSettings() {
       </div>
       <div class="card-foot"><span>上次获取</span><b>${escapeHtml(rateMetaText())}</b></div>
       ${st.rateError ? `<div class="card-foot"><span>上次失败</span><b class="bad" style="font-size:0.6875rem;max-width:60%;text-align:right">${escapeHtml(st.rateError)}</b></div>` : ''}
-      <p class="footnote">公开免费接口（open.er-api.com，备用 jsDelivr），不需要 key，不上传你的数据。取不到就沿用上次；每 ${RATE_CHECK_DAYS} 天提醒核对一次。</p>
+      <p class="footnote">公开汇率接口（中国货币网，备用 open.er-api.com、jsDelivr），不需要 key，不上传你的数据。取不到就沿用上次；每 ${RATE_CHECK_DAYS} 天提醒核对一次。</p>
       <button class="ghost" id="fetch-rate">立即获取最新汇率</button>
     </section>
 
@@ -2585,8 +2627,9 @@ function renderSettings() {
       </div>
 
       <p class="hint">数据只存在这台设备的浏览器里。换设备或清缓存会丢，建议每周导出一次。</p>
+      <p class="hint">换域名先导出数据，再到新域名导入；云同步则登录同一账号后点「立即同步」。</p>
       <p class="hint" style="text-align:center;margin-top:18px;opacity:.6">${T('版本')} ${BUILD}</p>
-      <p class="hint">不收集任何账目数据。只统计页面访问次数，以及「完成设置 / 记一笔」两个动作——不含金额、备注、分类。开启「请勿追踪」时不发任何统计。</p>
+      <p class="hint">不收集任何账目数据。匿名统计默认关闭；即使开启，也只记录页面访问次数和「完成设置 / 记一笔」两个动作，不含金额、备注、分类。开启「请勿追踪」时不发任何统计。</p>
     </section>
   `;
 
@@ -2828,8 +2871,10 @@ function renderSettings() {
     try {
       const txt = await navigator.clipboard.readText();
       const data = JSON.parse(txt);
-      if (!data.settings || !data.txs) throw new Error('bad');
-      S = migrate(data); save(); render(true); toast('导入成功');
+      if (!data.settings || !Array.isArray(data.txs)) throw new Error('bad');
+      if (!confirm('导入会覆盖本机当前账本，建议先导出备份。继续？')) return;
+      if (!applyImportedBackup(data)) return;
+      render(true); toast('导入成功');
     } catch (e) {
       toast('剪贴板里没有有效的备份');
     }
@@ -2850,10 +2895,14 @@ function renderSettings() {
     r.onload = () => {
       try {
         const data = JSON.parse(r.result);
-        if (!data.settings || !data.txs) throw new Error('格式不对');
-        S = migrate(data); save(); route = 'home'; render(true); toast('导入成功');
+        if (!data.settings || !Array.isArray(data.txs)) throw new Error('格式不对');
+        if (!confirm('导入会覆盖本机当前账本，建议先导出备份。继续？')) return;
+        if (!applyImportedBackup(data)) return;
+        route = 'home'; render(true); toast('导入成功');
       } catch (err) { toast('导入失败：不是有效的备份文件'); }
+      finally { e.target.value = ''; }
     };
+    r.onerror = () => { toast('导入失败：不是有效的备份文件'); e.target.value = ''; };
     r.readAsText(f);
   };
   el('do-clear').onclick = async () => {
@@ -2921,7 +2970,7 @@ function escapeHtml(s) {
 /* ---------------- 埋点 ---------------- */
 /* 只上报动作名，不带金额、备注、分类。没配 ID 或用户开了 DNT 就什么都不发。 */
 function analyticsEnabled() {
-  return UMAMI_ID && UMAMI_ID !== 'YOUR_UMAMI_ID' && navigator.doNotTrack !== '1';
+  return ANALYTICS_ENABLED && UMAMI_ID && UMAMI_ID !== 'YOUR_UMAMI_ID' && navigator.doNotTrack !== '1';
 }
 function initAnalytics() {
   if (!analyticsEnabled() || !document.head) return;
@@ -2929,6 +2978,7 @@ function initAnalytics() {
   s.defer = true;
   s.src = 'https://cloud.umami.is/script.js';
   s.setAttribute('data-website-id', UMAMI_ID);
+  s.onerror = () => s.remove();
   document.head.appendChild(s);
 }
 function track(event) {

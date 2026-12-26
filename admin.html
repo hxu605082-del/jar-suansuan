@@ -315,7 +315,7 @@ function esc(s) {
 /* ---------------- 云端使用统计 ---------------- */
 const SUPA_URL = 'https://oyjrfqbqpyjuqiavkxez.supabase.co';
 const SUPA_KEY = 'sb_publishable_DRVBTuCnhywBB-rrnUQqrA_-Swwj8_u';
-const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+const SDK = 'vendor/supabase/supabase.js';
 
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -328,7 +328,7 @@ function loadScript(src) {
 async function loadCloud() {
   const box = document.getElementById('cloud-body');
   try {
-    if (!window.supabase) await loadScript(CDN);
+    if (!window.supabase) await loadScript(SDK);
     const client = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
     const { data: sess } = await client.auth.getSession();
     if (!sess.session) {

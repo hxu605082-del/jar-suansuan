@@ -170,8 +170,12 @@
     '清空全部数据': 'Erase all data',
     '数据只存在这台设备的浏览器里。换设备或清缓存会丢，建议每周导出一次。':
       'Data lives only in this browser. Changing device or clearing cache loses it — export weekly.',
-    '不收集任何账目数据。只统计页面访问次数，以及「完成设置 / 记一笔」两个动作——不含金额、备注、分类。开启「请勿追踪」时不发任何统计。':
-      'No transaction data is collected. Only page views and two actions (setup done, entry added) — no amounts, notes, or categories. Nothing is sent with Do Not Track on.',
+    '不收集任何账目数据。匿名统计默认关闭；即使开启，也只记录页面访问次数和「完成设置 / 记一笔」两个动作，不含金额、备注、分类。开启「请勿追踪」时不发任何统计。':
+      'No transaction data is collected. Anonymous analytics is off by default; even when enabled it only counts page views and two actions (setup done, entry added) — no amounts, notes, or categories. Nothing is sent with Do Not Track on.',
+    '换域名先导出数据，再到新域名导入；云同步则登录同一账号后点「立即同步」。':
+      'Changing domains: export your data and import it on the new one. For cloud sync, sign in with the same account and tap “Sync now”.',
+    '导入会覆盖本机当前账本，建议先导出备份。继续？':
+      'Importing will overwrite this device’s current ledger. Export a backup first. Continue?',
     // 首次设置
     '先定个预算': 'Set your budget',
     '把这个月的钱分进几个信封。设一次就好，之后每期到账只需确认金额。':

@@ -7,7 +7,7 @@
 (function (global) {
   const SUPA_URL = 'https://oyjrfqbqpyjuqiavkxez.supabase.co';
   const SUPA_KEY = 'sb_publishable_DRVBTuCnhywBB-rrnUQqrA_-Swwj8_u';
-  const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+  const SDK = 'vendor/supabase/supabase.js';
 
   let client = null;
   let user = null;
@@ -22,7 +22,7 @@
       const s = document.createElement('script');
       s.src = src;
       s.onload = resolve;
-      s.onerror = () => reject(new Error('CDN 加载失败'));
+      s.onerror = () => { s.remove(); reject(new Error('同步组件加载失败')); };
       document.head.appendChild(s);
     });
   }
@@ -32,7 +32,7 @@
     if (loading) return loading;
     loading = (async () => {
       try {
-        if (!global.supabase) await loadScript(CDN);
+        if (!global.supabase) await loadScript(SDK);
         if (!global.supabase) throw new Error('supabase-js 不可用');
         client = global.supabase.createClient(SUPA_URL, SUPA_KEY, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },

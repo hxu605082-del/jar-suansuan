@@ -64,7 +64,7 @@ footer{margin-top:18px;color:var(--dim);font-size:12px;line-height:1.7}
 <script>
 const SUPA_URL = 'https://oyjrfqbqpyjuqiavkxez.supabase.co';
 const SUPA_KEY = 'sb_publishable_DRVBTuCnhywBB-rrnUQqrA_-Swwj8_u';
-const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+const SDK = 'vendor/supabase/supabase.js';
 
 const list = document.getElementById('list');
 const runBtn = document.getElementById('run');
@@ -106,8 +106,8 @@ async function run() {
   runBtn.disabled = true;
   const p1 = row('加载 supabase-js', 'run');
   try {
-    if (!window.supabase) await loadScript(CDN);
-    if (!window.supabase) throw new Error('未能加载 CDN 脚本');
+    if (!window.supabase) await loadScript(SDK);
+    if (!window.supabase) throw new Error('未能加载本地同步脚本');
     p1.className = 'row ok'; p1.querySelector('.icon').textContent = '✓';
   } catch (e) {
     p1.className = 'row bad'; p1.querySelector('.icon').textContent = '✗';
